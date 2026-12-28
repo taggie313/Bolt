@@ -46,4 +46,23 @@ final class InstallFlowTests: XCTestCase {
         XCTAssertNil(flow.selection)
         XCTAssertNil(flow.approve(original))
     }
+
+    func testSonyArchiveAndWriteBoundary() throws {
+        guard let url = ProcessInfo.processInfo.environment["BOLT_SONY_IMAGE"] else { throw XCTSkip("Supply an official iT30Pro S V1.07 file for this integration test.") }
+        var bytes = try Data(contentsOf: URL(fileURLWithPath: url))
+        let fw = try FirmwareFile(data: bytes)
+        var flow = InstallFlow()
+        try flow.prepare(fw, source: .saved, model: "iT30ProS")
+        XCTAssertEqual(flow.review?.firmware.version, "V1.07")
+        XCTAssertEqual(G3().plan(for: fw).count, 3 + 673 * 17)
+        for model in ["iT30S", "V480S", "iT30ProC", "iT32", "iT30Pro"] {
+            XCTAssertThrowsError(try fw.validateForWrite(to: model))
+        }
+        bytes[10] ^= 1
+        let end = 672 * 1024
+        bytes.replaceSubrange(end..<(end + 16), with: Data(Insecure.MD5.hash(data: bytes.prefix(end))))
+        let changed = try FirmwareFile(data: bytes)
+        XCTAssertEqual(changed.integrity, .verified)
+        XCTAssertThrowsError(try changed.validateForWrite(to: "iT30ProS"))
+    }
 }

@@ -33,7 +33,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var deviceRecord: DeviceRecord?
 
     private var connection = UUID()
-    var supportsWrites: Bool { deviceName == "iT32" }
+    var supportsWrites: Bool {
+        deviceName == "iT32" || deviceName == "iT30ProS"
+    }
     var updating: Bool {
         if case .updating = stage { return true }
         return false
@@ -53,6 +55,20 @@ final class AppModel: ObservableObject {
     private var lastSignature: String?
 
     var deviceName: String { identity?.deviceID ?? "" }
+
+    var deviceLabel: String {
+        switch deviceName {
+        case "iT30ProS": return copyText("Godox iT30Pro S (Sony)", "神牛 iT30Pro S（索尼版）")
+        default: return "Godox \(deviceName)"
+        }
+    }
+
+    var usbID: String {
+        guard let serial = identity?.info.serialNumber, !serial.isEmpty else {
+            return copyText("USB serial unavailable", "无 USB 序列号")
+        }
+        return copyText("USB serial \(serial)", "USB 序列号 \(serial)")
+    }
 
     /// Godox devices cannot report their installed firmware, so the only
     /// baseline is what Bolt itself last wrote. Nil means genuinely unknown —
@@ -314,6 +330,8 @@ final class AppModel: ObservableObject {
     func cancelReview() { flow.cancel() }
 
     func startUpdate(approval: UUID) {
+        // Recheck USB topology at confirmation, including a second attached flash.
+        poll()
         guard supportsWrites, stage == .ready, !downloading, let device, let identity,
               let generation = Generations.generation(for: identity.info.match),
               let firmware = flow.approve(approval) else { return }

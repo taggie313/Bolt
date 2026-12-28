@@ -180,10 +180,10 @@ case "flash":
         """)
     }
     let fwFlash = try FirmwareFile(contentsOf: URL(fileURLWithPath: args[1]))
-    try fwFlash.validateForWrite(to: "iT32")
     let (devF, genF) = try openDevice()
     defer { devF.close() }
     let idF = try genF.identify(devF)
+    try fwFlash.validateForWrite(to: idF.deviceID)
     guard fwFlash.matches(deviceID: idF.deviceID) else {
         fail("this firmware is for \(fwFlash.deviceID), but the connected unit is \(idF.deviceID).")
     }
@@ -326,7 +326,7 @@ case "changelog":
 
 case "generations":
     for g in Generations.all {
-        let status = g.matches.isEmpty ? "not yet implemented" : "iT32 writes only"
+        let status = g.matches.isEmpty ? "not yet implemented" : "standard iT32 and iT30Pro S V1.07 writes"
         print("""
         \(g.name)  [\(status)]
           \(g.summary)

@@ -18,6 +18,7 @@ public struct FirmwareFile: Sendable {
 
     /// The flashable image, with the trailer stripped.
     public let payload: Data
+    private let containerSHA256: String
     /// The device field of the embedded name, e.g. `iT32`.
     ///
     /// - Important: one firmware can serve several models, in which case Godox
@@ -123,6 +124,7 @@ public struct FirmwareFile: Sendable {
         }
         guard !versionField.isEmpty else { throw ParseError.malformedName(name) }
 
+        containerSHA256 = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         self.payload = data.prefix(nameStart)
         self.name = name
         self.deviceID = String(fields[0])
@@ -144,8 +146,17 @@ public struct FirmwareFile: Sendable {
 
     /// Both UI and CLI use this before allowing the first update report.
     public func validateForWrite(to model: String) throws {
+        // Pin the entire official Sony download. The shared container name
+        // alone must never authorize writes to an iT30S or V480S.
+        if model == "iT30ProS" {
+            guard name == "iT30ProSiT30SV480S_V1.07.bin",
+                  byteCount == 672 * 1024 + 16, integrity == .verified,
+                  containerSHA256 == "f54deb64665cadb4927bfdf74553402cd33b6f392c3e74a5129bc2377fd16f55"
+            else { throw UpdateError.unverifiedSonyImage }
+            return
+        }
         guard model == "iT32" else {
-            throw UpdateError.notImplemented(generation: model, reason: "This beta supports writes only to the standard iT32.")
+            throw UpdateError.notImplemented(generation: model, reason: "Writing is unavailable for this model.")
         }
         guard matches(deviceID: model),
               name.range(of: #"^iT32_V[0-9]+(?:\.[0-9]+)+(?:_神牛)?\.bin\z"#, options: .regularExpression) != nil

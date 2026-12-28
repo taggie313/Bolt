@@ -10,6 +10,8 @@ struct ContentView: View {
                 Label("Bolt", systemImage: "bolt.fill")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.accent)
+                Text(copyText("Godox firmware updater", "神牛固件更新工具"))
+                    .font(.headline).foregroundStyle(Theme.inkMuted)
                 Spacer()
                 if !model.busy {
                     Button(copyText("Rescan USB", "重新扫描 USB")) { model.rescan() }
@@ -18,8 +20,8 @@ struct ContentView: View {
             }
             if model.updating || model.showingResult {
                 TransferPanel()
-            } else if let id = model.identity {
-                DeviceSummary(id: id)
+            } else if model.identity != nil {
+                DeviceSummary()
                 FirmwarePanel()
             } else {
                 Panel {
@@ -31,8 +33,13 @@ struct ContentView: View {
                             Text(L.t(model.stage == .identifying ? "status.identifying" : "device.waiting"))
                                 .font(.title2.bold())
                         }
-                        Text(L.t("hint.title")).bold()
-                        Text(L.t("hint.body")).foregroundStyle(Theme.inkMuted)
+                        Text(copyText("Connect one Godox flash", "请连接一台神牛闪光灯")).bold()
+                        Text(copyText("Use a USB data cable. On the flash, open Menu → Device Info → Firmware Upgrade.",
+                                      "使用 USB 数据线连接。在闪光灯上打开菜单 → 设备信息 → 固件升级。"))
+                            .foregroundStyle(Theme.inkMuted)
+                        Label(copyText("Bolt will identify the flash. Only Install writes firmware.",
+                                       "Bolt 将识别闪光灯。仅点击安装才会写入固件。"), systemImage: "checkmark.shield")
+                            .foregroundStyle(Theme.inkMuted)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Spacer()
@@ -52,19 +59,19 @@ struct ContentView: View {
 
 private struct DeviceSummary: View {
     @EnvironmentObject var model: AppModel
-    let id: DeviceIdentity
     var body: some View {
         Panel {
             HStack(spacing: 14) {
                 Image(systemName: "bolt.fill").font(.title).foregroundStyle(Theme.accent)
                     .frame(width: 48, height: 48).background(Theme.accent.opacity(0.12), in: Circle())
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(id.deviceID).font(.title.bold())
+                    Text(model.deviceLabel).font(.title2.bold())
+                    Text(model.usbID).foregroundStyle(Theme.inkMuted)
                     if let last = model.lastWrittenSummary {
                         Text(copyText("Last written by Bolt · \(last)", "Bolt 上次写入 · \(last)"))
                             .foregroundStyle(Theme.inkMuted)
                     }
-                    Text(copyText("Check Device Info on the flash for its installed version.",
+                    Text(copyText("Installed version unknown over USB. Check Device Info.",
                                   "请在闪光灯的设备信息中查看当前版本。"))
                         .foregroundStyle(Theme.inkMuted)
                 }
@@ -85,8 +92,8 @@ private struct FirmwarePanel: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if !model.supportsWrites {
-                            Text(copyText("Inspection only · This beta writes only to a standard iT32.",
-                                          "仅可查看 · 此版本仅支持写入标准版 iT32。")).bold()
+                            Text(copyText("Inspection only · Writing is unavailable for this model.",
+                                          "仅可查看 · 此型号不支持写入。")).bold()
                         }
                         if case .failed(let message) = model.stage {
                             Label(copyText("No firmware written. \(message)", "未写入固件。\(message)"),
@@ -162,6 +169,7 @@ private struct FirmwarePanel: View {
     private var savedLatest: FirmwareFile? {
         guard noNewRelease, model.deviceRecord?.lastFlashedVersion == version else { return nil }
         return model.saved.first { $0.version == version }
+
     }
 
     @ViewBuilder private var actions: some View {
@@ -173,7 +181,7 @@ private struct FirmwarePanel: View {
                 Text(copyText("\(file.version) is ready for review. Nothing has been written.",
                               "\(file.version) 已准备好供检查。尚未写入。"))
             } else if savedLatest != nil {
-                Text(copyText("To reinstall, review the saved file first.", "如需重新安装，请先检查本机存档。"))
+                Text(copyText("Review the saved file to reinstall this version.", "安装前请先检查本机存档。"))
                     .foregroundStyle(Theme.inkMuted)
             } else if noNewRelease {
                 Text(copyText("Use Other versions to reinstall or choose a file.", "如需重新安装或选择文件，请使用其他版本。"))
@@ -188,7 +196,7 @@ private struct FirmwarePanel: View {
                     Button(copyText("Review \(file.version)", "检查 \(file.version)")) { model.reviewAgain() }
                         .buttonStyle(PrimaryButtonStyle())
                 } else if let file = savedLatest {
-                    Button(copyText("Review saved \(version)", "检查本机存档 \(version)")) { model.chooseSaved(file) }
+                    Button(copyText("Review saved \(file.version)", "检查本机存档 \(file.version)")) { model.chooseSaved(file) }
                         .buttonStyle(PrimaryButtonStyle())
                 } else if model.catalogEntry != nil && !noNewRelease {
                     Button(copyText("Download \(version)", "下载 \(version)")) { model.downloadLatest() }
@@ -217,15 +225,24 @@ private struct FirmwarePanel: View {
 struct InstallReview: View {
     @EnvironmentObject var model: AppModel
     let selection: InstallFlow.Selection
+    @State private var confirmed = false
     private var version: String { selection.firmware.version }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label(copyText("Review installation", "确认安装"), systemImage: "bolt.fill")
+            Label(copyText("Review before writing", "写入前确认"), systemImage: "bolt.shield")
                 .foregroundStyle(Theme.accent).font(.headline)
-            Text("\(model.deviceName)  ·  \(version)").font(.title.bold())
-            Text("\(selection.source.label) · \(selection.firmware.name)").textSelection(.enabled)
-            Label(copyText("Model, size and checksum match.", "型号、大小及校验和匹配。"),
+            Text(model.deviceLabel).font(.title.bold())
+            Text(model.usbID).foregroundStyle(Theme.inkMuted)
+            Divider()
+            LabeledContent(copyText("Firmware to install", "待安装固件"), value: version).font(.headline)
+            LabeledContent(copyText("Source", "来源"), value: selection.source.label)
+            DisclosureGroup(copyText("File details", "文件详情")) {
+                Text(selection.firmware.name).font(.callout.monospaced()).textSelection(.enabled)
+            }
+            Label(model.deviceName == "iT30ProS"
+                  ? copyText("Exact match for Godox’s iT30Pro S V1.07 file.", "与神牛 iT30Pro S V1.07 文件完全一致。")
+                  : copyText("Model, size and checksum match. Use only official files.", "型号、大小及校验和匹配。仅使用官方文件。"),
                   systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good)
             if let latest = model.catalogEntry?.version, FirmwareVersion(version) < FirmwareVersion(latest) {
                 Text(copyText("Older than the latest release (\(latest)).", "早于最新版本（\(latest)）。"))
@@ -235,18 +252,22 @@ struct InstallReview: View {
                 Text(copyText("Bolt last wrote \(last). Check the version on your flash before continuing.",
                               "Bolt 上次写入 \(last)。继续前请检查闪光灯上的版本。")).bold()
             }
-            Text(copyText("Confirm this is a standard iT32 and the file came from Godox. Check the battery before installing.",
-                          "请确认设备为标准版 iT32，文件来自神牛，并检查电量。"))
-            Text(copyText("Keep the Mac awake and USB connected. An interrupted installation may leave the flash unusable.",
-                          "请保持 Mac 唤醒和 USB 连接。中断安装可能导致闪光灯无法使用。"))
+            Text(copyText("Install starts writing immediately. Keep USB connected and the Mac awake. An interruption can leave the flash unusable.",
+                          "点击安装将立即写入。请保持 USB 连接和 Mac 唤醒。中断可能导致闪光灯无法使用。"))
                 .foregroundStyle(Theme.accent)
+            Toggle(isOn: $confirmed) {
+                Text(model.deviceName == "iT32"
+                     ? copyText("I checked the flash is a standard iT32 and has enough charge.", "我已确认设备为标准版 iT32，且电量充足。")
+                     : copyText("I checked the flash is an iT30Pro S for Sony and has enough charge.", "我已确认设备为索尼版 iT30Pro S，且电量充足。"))
+            }.toggleStyle(.checkbox)
             Divider()
             HStack(spacing: 16) {
                 Button(L.t("action.cancel")) { model.cancelReview() }
                     .keyboardShortcut(.cancelAction).buttonStyle(SecondaryButtonStyle())
-                Button(copyText("Install \(version) on \(model.deviceName)", "将 \(version) 安装到 \(model.deviceName)")) {
+                Button(copyText("Install \(version) on \(model.deviceLabel)", "将 \(version) 安装到 \(model.deviceName)")) {
+                    guard confirmed else { return }
                     model.startUpdate(approval: selection.id)
-                }.buttonStyle(PrimaryButtonStyle())
+                }.buttonStyle(PrimaryButtonStyle(enabled: confirmed)).disabled(!confirmed)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -261,7 +282,8 @@ struct TransferPanel: View {
         let version = model.flow.selection?.firmware.version ?? ""
         Panel {
             VStack(alignment: .leading, spacing: 20) {
-                Text("\(model.deviceName)  ·  \(version)").font(.headline).foregroundStyle(Theme.inkMuted)
+                Text("\(model.deviceLabel)  ·  \(version)").font(.title2.bold())
+                Text(model.usbID).foregroundStyle(Theme.inkMuted)
                 switch model.stage {
                 case .updating(let block, let total):
                     if block == 0 {
@@ -277,8 +299,8 @@ struct TransferPanel: View {
                 case .finished:
                     Label(copyText("Transfer complete", "传输完成"), systemImage: "checkmark.circle.fill")
                         .font(.title.bold()).foregroundStyle(Theme.good)
-                    Text(copyText("Follow Godox’s restart instructions, then check Device Info on the flash for \(version).",
-                                  "请按神牛说明重启设备，然后在设备信息中确认版本为 \(version)。"))
+                    Text(copyText("Disconnect USB and restart the flash. Check Device Info for \(version).",
+                                  "请拔下 USB 并重启设备，然后在设备信息中确认版本为 \(version)。"))
                 case .interrupted(let reason):
                     Label(copyText("Transfer interrupted", "传输中断"), systemImage: "exclamationmark.triangle.fill")
                         .font(.title.bold()).foregroundStyle(Theme.bad)

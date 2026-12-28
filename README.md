@@ -2,11 +2,12 @@
 
 A native macOS firmware updater for Godox flashes. Bolt includes a SwiftUI app, the `boltctl` command-line tool and the GodoxKit Swift library. It runs on Apple silicon and Intel Macs with macOS 13 or later. No Rosetta required.
 
-**Experimental beta · Standard iT32 only for firmware writes.** A previous build successfully wrote V1.17 to a standard iT32. This candidate still needs a hardware retest. A failed update can leave a flash unusable. Recovery is not guaranteed.
+**Experimental beta · Writes limited to the standard iT32 and iT30Pro S V1.07.** A previous build successfully wrote V1.17 to a standard iT32. This candidate still needs a hardware retest. A failed update can leave a flash unusable. Recovery is not guaranteed.
 
 | Device | Coverage |
 | --- | --- |
 | Standard iT32 (G3) | Identification, firmware download, inspection and experimental writing |
+| iT30Pro S (G3, Sony) | Only the verified Godox V1.07 file. V1.06 → V1.07 confirmed on one flash using a test build. |
 | iT32R, special editions and other G3 devices | Catalog browsing and file inspection. USB identification is unverified. Writes disabled. |
 | G1 and G2 | Unsupported |
 
@@ -28,7 +29,7 @@ The build creates a locally signed universal app. You can copy it to Application
 
 1. Check the exact model, edition and installed version on the flash. Follow Godox's model-specific instructions for power and USB update mode. Close other updater apps and connect only one device with a reliable data cable.
 2. Check the model and edition. Stop if the edition is uncertain, even when Bolt reports iT32. Click **Download** beside the version you want. Bolt checks the file and opens a review without writing to the flash.
-3. Check the model, version and source in the review. **Cancel** keeps the checked file ready for review until you change the connection or file. Only **Install** starts the transfer. Keep the Mac powered and awake, the lid open and USB connected until the transfer finishes.
+3. Check the model, version and source in the review. **Cancel** keeps the checked file ready for review until you change the connection or file. Confirm the physical model and battery charge. Only **Install** starts the transfer. Keep the Mac powered and awake, the lid open and USB connected until the transfer finishes.
 4. After a successful transfer, follow Godox’s restart instructions and verify the version on the flash. The result remains visible until you choose **Done**.
 
 For a reinstall, use **Review saved** when available. **Other versions** lists compatible saved files and lets you select an extracted local `.bin`. Only use official downloads. The embedded MD5 checks for corruption and cannot establish authenticity.

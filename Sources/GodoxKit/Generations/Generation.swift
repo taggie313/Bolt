@@ -29,6 +29,7 @@ public enum UpdateError: Error, LocalizedError {
     case deviceMismatch(expected: String, got: String)
     case notImplemented(generation: String, reason: String)
     case deviceRefused(command: UInt8)
+    case unverifiedSonyImage
     case invalidImage
     case noIdentity
     case corruptFirmware(expected: String, actual: String)
@@ -41,6 +42,8 @@ public enum UpdateError: Error, LocalizedError {
             return "\(gen) support is not implemented yet: \(reason)"
         case .deviceRefused(let c):
             return "The device rejected command 0x\(String(format: "%02x", c))."
+        case .unverifiedSonyImage:
+            return "This file does not match the verified Godox iT30Pro S V1.07 download."
         case .invalidImage: return "Unexpected firmware size or missing checksum. Choose an official iT32 image."
         case .noIdentity:
             return "The device did not report a model identifier."
