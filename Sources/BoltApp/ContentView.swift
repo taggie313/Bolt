@@ -24,25 +24,12 @@ struct ContentView: View {
                 DeviceSummary()
                 FirmwarePanel()
             } else {
-                Panel {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if case .failed(let message) = model.stage {
-                            Label(message, systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(Theme.bad)
-                        } else {
-                            Text(L.t(model.stage == .identifying ? "status.identifying" : "device.waiting"))
-                                .font(.title2.bold())
-                        }
-                        Text(copyText("Connect one Godox flash", "请连接一台神牛闪光灯")).bold()
-                        Text(copyText("Use a USB data cable. On the flash, open Menu → Device Info → Firmware Upgrade.",
-                                      "使用 USB 数据线连接。在闪光灯上打开菜单 → 设备信息 → 固件升级。"))
-                            .foregroundStyle(Theme.inkMuted)
-                        Label(copyText("Bolt will identify the flash. Only Install writes firmware.",
-                                       "Bolt 将识别闪光灯。仅点击安装才会写入固件。"), systemImage: "checkmark.shield")
-                            .foregroundStyle(Theme.inkMuted)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        connectionHelp
+                        if !model.previousDevices.isEmpty { FlashHistory() }
+                    }
                 }
-                Spacer()
             }
         }
         .padding(24)
@@ -54,6 +41,26 @@ struct ContentView: View {
             InstallReview(selection: $0)
         }
         .sheet(isPresented: $model.showingPlan) { PlanSheet() }
+    }
+
+    private var connectionHelp: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 10) {
+                if case .failed(let message) = model.stage {
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Theme.bad)
+                } else {
+                    Text(L.t(model.stage == .identifying ? "status.identifying" : "device.waiting"))
+                        .font(.title2.bold())
+                }
+                Text(copyText("Use a USB data cable. On the flash, open Menu → Device Info → Firmware Upgrade.",
+                              "使用 USB 数据线连接。在闪光灯上打开菜单 → 设备信息 → 固件升级。"))
+                    .foregroundStyle(Theme.inkMuted)
+                Label(copyText("Bolt will identify the flash. Only Install writes firmware.",
+                               "Bolt 将识别闪光灯。仅点击安装才会写入固件。"), systemImage: "checkmark.shield")
+                    .foregroundStyle(Theme.inkMuted)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

@@ -50,13 +50,21 @@ final class AppModel: ObservableObject {
     var busy: Bool { updating || showingResult || downloading || flow.review != nil }
 
     private var device: HIDDevice?
-    private var catalog: Catalog?
+    @Published private(set) var previousDevices: [DeviceRecord] = []
+    @Published private(set) var checkedAt: Date?
+    @Published private var catalog: Catalog?
+
+    var previousFlashes: [PreviousFlash] {
+        PreviousFlash.rows(previousDevices, catalog: loadingCatalog || catalogError != nil ? nil : catalog)
+    }
     private var pollTimer: Timer?
     private var lastSignature: String?
 
     var deviceName: String { identity?.deviceID ?? "" }
 
-    var deviceLabel: String {
+    var deviceLabel: String { Self.label(for: deviceName) }
+
+    static func label(for deviceName: String) -> String {
         switch deviceName {
         case "iT30ProS": return copyText("Godox iT30Pro S (Sony)", "神牛 iT30Pro S（索尼版）")
         default: return "Godox \(deviceName)"
@@ -136,6 +144,7 @@ final class AppModel: ObservableObject {
             .joined(separator: ",")
         guard signature != lastSignature else { return }
         lastSignature = signature
+        previousDevices = DeviceHistory.load()
         resetSelection()
         identity = nil
         deviceRecord = nil
@@ -209,6 +218,7 @@ final class AppModel: ObservableObject {
 
     func retryCatalog() {
         guard !loadingCatalog else { return }
+        previousDevices = DeviceHistory.load()
         loadingCatalog = true
         catalogError = nil
         Task { await loadCatalog() }
@@ -218,10 +228,13 @@ final class AppModel: ObservableObject {
         defer { loadingCatalog = false }
         do {
             let c = try await Catalog.fetch()
+            checkedAt = Date()
             catalog = c
             catalogError = nil
             matchCatalog()
         } catch {
+            catalog = nil
+            catalogEntry = nil
             catalogError = error.localizedDescription
         }
     }

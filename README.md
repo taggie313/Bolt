@@ -25,6 +25,10 @@ open build/Bolt.app
 
 The build creates a locally signed universal app. You can copy it to Applications. No device is needed to build or run the tests.
 
+## Check your flashes without connecting them
+
+Open Bolt with no flash connected. **Previously connected** compares each unit’s last write on this Mac with the Godox catalog. Newer releases appear first. Expand **What’s new** for release notes or choose **Check for updates** to refresh. A missing baseline means Bolt cannot tell whether you need the update. History is read-only.
+
 ## Check before updating
 
 1. Check the exact model, edition and installed version on the flash. Follow Godox's model-specific instructions for power and USB update mode. Close other updater apps and connect only one device with a reliable data cable.

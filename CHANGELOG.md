@@ -2,6 +2,7 @@
 
 ## 0.1.0-beta.1 (unreleased)
 
+- Check previously connected flashes for newer releases and read release notes without USB.
 - Download first, review the target and file source, then explicitly approve installation. Keep transfer results visible after disconnect.
 - Browse the Godox G3 catalog and inspect firmware in a native Mac app or with boltctl.
 - Download and archive firmware and available instructions. Extract version history from supported PDFs.
