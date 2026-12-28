@@ -8,8 +8,8 @@ enum Theme {
     static let bad         = Color(red: 0.98, green: 0.36, blue: 0.36)
 
     static let ink         = Color(white: 0.97)
-    static let inkMuted    = Color(white: 0.62)
-    static let inkFaint    = Color(white: 0.42)
+    static let inkMuted    = Color(white: 0.72)
+    static let inkFaint    = Color(white: 0.59)
 
     static let surface     = Color(white: 0.11)
     static let surfaceHi   = Color(white: 0.15)

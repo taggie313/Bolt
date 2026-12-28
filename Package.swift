@@ -13,6 +13,7 @@ let package = Package(
         .target(name: "GodoxKit"),
         .executableTarget(name: "boltctl", dependencies: ["GodoxKit"]),
         .executableTarget(name: "BoltApp", dependencies: ["GodoxKit"]),
+        .testTarget(name: "BoltAppTests", dependencies: ["BoltApp", "GodoxKit"]),
         .testTarget(name: "GodoxKitTests", dependencies: ["GodoxKit"]),
     ]
 )

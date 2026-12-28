@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 import GodoxKit
 
 @MainActor
@@ -11,6 +12,7 @@ final class AppModel: ObservableObject {
         case ready                         // device known, idle
         case updating(block: Int, of: Int)
         case finished
+        case interrupted(String)
         case failed(String)
     }
 
@@ -19,11 +21,15 @@ final class AppModel: ObservableObject {
     @Published private(set) var generationName: String = ""
     @Published private(set) var catalogEntry: CatalogEntry?
     @Published private(set) var catalogError: String?
-    @Published var selectedFirmware: FirmwareFile?
-    @Published var selectedFirmwareURL: URL?
-    @Published var showingPlan = false
+    @Published private(set) var flow = InstallFlow()
     @Published private(set) var downloading = false
-    @Published var confirmingUpdate = false
+    @Published private(set) var loadingCatalog = false
+    @Published private(set) var saved: [FirmwareFile] = []
+    @Published private(set) var history: [ChangelogEntry] = []
+    @Published private(set) var inspection: FirmwareFile?
+    @Published var showingPlan = false
+    private var downloadTask: Task<Void, Never>?
+    private var archiveTask: Task<Void, Never>?
     @Published private(set) var deviceRecord: DeviceRecord?
 
     private var connection = UUID()
@@ -32,9 +38,14 @@ final class AppModel: ObservableObject {
         if case .updating = stage { return true }
         return false
     }
-    var canWrite: Bool {
-        supportsWrites && stage == .ready && selectedFirmware != nil && !downloading
+    var showingResult: Bool {
+        switch stage {
+        case .finished, .interrupted: return true
+        default: return false
+        }
     }
+
+    var busy: Bool { updating || showingResult || downloading || flow.review != nil }
 
     private var device: HIDDevice?
     private var catalog: Catalog?
@@ -42,11 +53,6 @@ final class AppModel: ObservableObject {
     private var lastSignature: String?
 
     var deviceName: String { identity?.deviceID ?? "" }
-
-    /// The version we would install: an explicitly chosen file wins, else the catalog's latest.
-    var targetVersion: String? {
-        selectedFirmware?.version ?? catalogEntry?.version
-    }
 
     /// Godox devices cannot report their installed firmware, so the only
     /// baseline is what Bolt itself last wrote. Nil means genuinely unknown —
@@ -73,12 +79,12 @@ final class AppModel: ObservableObject {
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
         }
-        Task { await loadCatalog() }
+        retryCatalog()
     }
 
     func stop() {
         guard !updating else { return }
-        connection = UUID()
+        if !showingResult { resetSelection() }
         lastSignature = nil
         pollTimer?.invalidate()
         device?.close()
@@ -87,21 +93,36 @@ final class AppModel: ObservableObject {
 
     // MARK: - Device discovery
 
+    private func resetSelection() {
+        connection = UUID()
+        downloadTask?.cancel()
+        downloading = false
+        archiveTask?.cancel()
+        saved = []
+        history = []
+        inspection = nil
+        showingPlan = false
+        flow.reset()
+    }
+
+    func dismissResult() {
+        guard showingResult else { return }
+        stage = .waiting
+        rescan()
+    }
+
     private func poll() {
         // Don't disturb an in-flight update.
-        if case .updating = stage { return }
+        guard !updating, !showingResult else { return }
 
         let found = (try? HIDDevice.discover(matching: Generations.allMatches)) ?? []
         let signature = found.map { "\($0.vendorID):\($0.productID):\($0.serialNumber):\($0.locationID)" }
             .joined(separator: ",")
         guard signature != lastSignature else { return }
         lastSignature = signature
-        connection = UUID()
+        resetSelection()
         identity = nil
         deviceRecord = nil
-        selectedFirmware = nil
-        selectedFirmwareURL = nil
-        confirmingUpdate = false
         catalogEntry = nil
 
         device?.close()
@@ -136,6 +157,7 @@ final class AppModel: ObservableObject {
                 self.deviceRecord = DeviceHistory.recordSeen(id)
                 self.stage = .ready
                 self.matchCatalog()
+                self.refreshArchive()
             } catch {
                 if session == connection { self.stage = .failed(error.localizedDescription) }
             }
@@ -162,14 +184,22 @@ final class AppModel: ObservableObject {
     }
 
     func rescan() {
-        guard !updating else { return }
+        guard !busy else { return }
         lastSignature = nil
         poll()
     }
 
     // MARK: - Catalog
 
+    func retryCatalog() {
+        guard !loadingCatalog else { return }
+        loadingCatalog = true
+        catalogError = nil
+        Task { await loadCatalog() }
+    }
+
     private func loadCatalog() async {
+        defer { loadingCatalog = false }
         do {
             let c = try await Catalog.fetch()
             catalog = c
@@ -192,63 +222,104 @@ final class AppModel: ObservableObject {
 
     // MARK: - Firmware selection
 
+    private func refreshArchive() {
+        guard supportsWrites else { return }
+        let session = connection
+        let model = deviceName
+        archiveTask?.cancel()
+        archiveTask = Task {
+            let (files, notes) = await Task.detached(priority: .utility) {
+                let archive = FirmwareArchive()
+                let files = archive.versions(forDeviceID: model).filter {
+                    (try? $0.validateForWrite(to: model)) != nil
+                }
+                let pdf = archive.changelogPDF(forDeviceID: model)
+                let notes = pdf.map { Changelog.entries(pdf: $0) } ?? []
+                return (files, notes)
+            }.value
+            guard session == connection, !Task.isCancelled else { return }
+            saved = files
+            history = notes
+        }
+    }
+
     func chooseFirmware() {
-        guard !updating, !downloading else { return }
+        guard !busy, identity != nil else { return }
         let session = connection
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = []
-        panel.allowsOtherFileTypes = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.message = L.t("firmware.choose")
+        panel.allowedContentTypes = [UTType(filenameExtension: "bin") ?? .data]
+        panel.allowsOtherFileTypes = false
+        panel.message = copyText("Choose an official .bin file. Extract ZIP files first.",
+                                 "请选择官方 .bin 文件。请先解压 ZIP 文件。")
         guard panel.runModal() == .OK, let url = panel.url, session == connection else { return }
+        prepare(.local) { try FirmwareFile(contentsOf: url) }
+    }
+
+    func chooseSaved(_ file: FirmwareFile) {
+        guard !busy, supportsWrites else { return }
+        prepare(.saved) { file }
+    }
+
+    private func prepare(_ source: InstallFlow.Source, load: () throws -> FirmwareFile) {
+        flow.reset()
+        inspection = nil
         do {
-            let fw = try FirmwareFile(contentsOf: url)
-            if supportsWrites { try fw.validateForWrite(to: deviceName) }
-            selectedFirmware = fw
-            selectedFirmwareURL = url
+            let file = try load()
+            if supportsWrites {
+                try flow.prepare(file, source: source, model: deviceName)
+            } else {
+                inspection = file
+            }
             stage = .ready
         } catch {
             stage = .failed(error.localizedDescription)
         }
     }
 
-    /// Downloads the catalog's latest firmware, expands it and selects it.
     func downloadLatest() {
-        guard let url = catalogDownloadURL, !downloading, !updating,
-              let entry = catalogEntry else { return }
+        guard !busy, let url = catalogDownloadURL, let entry = catalogEntry else { return }
         let session = connection
+        flow.reset()
+        inspection = nil
+        stage = .ready
         downloading = true
-        Task { @MainActor in
-            defer { downloading = false }
+        downloadTask = Task {
+            defer { if session == connection { downloading = false } }
             do {
                 let (fw, fileURL, pdfURL) = try await FirmwareDownloader.fetch(url)
+                defer { try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent()) }
                 guard session == connection else { return }
-                guard fw.version == entry.version else { throw UpdateError.invalidImage }
-                if supportsWrites { try fw.validateForWrite(to: deviceName) }
-                // Keep every download — Godox discards old versions, we don't.
+                guard fw.version == entry.version else {
+                    throw URLError(.cannotDecodeContentData)
+                }
+                prepare(.godox) { fw }
+                guard stage == .ready else { return }
                 let archive = FirmwareArchive()
                 if let data = try? Data(contentsOf: fileURL) { _ = try? archive.store(data, as: fw) }
                 if let pdfURL, let pdf = try? Data(contentsOf: pdfURL) {
                     _ = try? archive.storePDF(pdf, forDeviceID: fw.deviceID, version: fw.version)
                 }
-                selectedFirmware = fw
-                selectedFirmwareURL = fileURL
-                stage = .ready
+                refreshArchive()
             } catch {
                 if session == connection { stage = .failed(error.localizedDescription) }
             }
         }
     }
 
-    /// Runs a real firmware update on the connected device.
-    func startUpdate() {
-        guard canWrite, let device, let identity, let firmware = selectedFirmware,
-              let generation = Generations.generation(for: identity.info.match)
-        else { return }
+    func reviewAgain() {
+        guard !busy, stage == .ready else { return }
+        flow.reopen()
+    }
+
+    func cancelReview() { flow.cancel() }
+
+    func startUpdate(approval: UUID) {
+        guard supportsWrites, stage == .ready, !downloading, let device, let identity,
+              let generation = Generations.generation(for: identity.info.match),
+              let firmware = flow.approve(approval) else { return }
 
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Writing firmware")
-        stage = .updating(block: 0, of: firmware.blockCount)
+        stage = .updating(block: 0, of: 0)
         Task { @MainActor in
             do {
                 defer { ProcessInfo.processInfo.endActivity(activity) }
@@ -258,8 +329,12 @@ final class AppModel: ObservableObject {
                 ) { update in
                     Task { @MainActor in
                         guard self.updating else { return }
-                        if case .writing(let b, let of) = update.phase {
+                        switch update.phase {
+                        case .erasing:
+                            self.stage = .updating(block: 0, of: firmware.blockCount)
+                        case .writing(let b, let of):
                             self.stage = .updating(block: b, of: of)
+                        default: break
                         }
                     }
                 }
@@ -268,8 +343,10 @@ final class AppModel: ObservableObject {
                 }
                 stage = .finished
             } catch {
-                stage = .failed(error.localizedDescription)
+                stage = .interrupted(error.localizedDescription)
             }
+            device.close()
+            self.device = nil
         }
     }
 
@@ -293,7 +370,7 @@ final class AppModel: ObservableObject {
 
     /// Frames the update would emit — used by the plan inspector.
     func plannedFrames() -> [Frame] {
-        guard let fw = selectedFirmware else { return [] }
+        guard let fw = inspection else { return [] }
         return G3().plan(for: fw)
     }
 }

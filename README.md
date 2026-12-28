@@ -27,8 +27,11 @@ The build creates a locally signed universal app. You can copy it to Application
 ## Check before updating
 
 1. Check the exact model, edition and installed version on the flash. Follow Godox's model-specific instructions for power and USB update mode. Close other updater apps and connect only one device with a reliable data cable.
-2. Compare the detected model and proposed version with the device. Stop if the edition is uncertain, even if Bolt reports iT32. Choose **Get Latest from Godox** or select an official, extracted `.bin` file. The embedded MD5 checks for corruption. Anyone modifying an image can also change its digest, so use only trusted downloads.
-3. Review the selected filename before confirming. Keep the Mac powered and awake, the lid open and the cable connected until the transfer finishes. Restart the flash as instructed by Godox and verify its version on the device.
+2. Check the model and edition. Stop if the edition is uncertain, even when Bolt reports iT32. Click **Download** beside the version you want. Bolt checks the file and opens a review without writing to the flash.
+3. Check the model, version and source in the review. **Cancel** keeps the checked file ready for review until you change the connection or file. Only **Install** starts the transfer. Keep the Mac powered and awake, the lid open and USB connected until the transfer finishes.
+4. After a successful transfer, follow Godox’s restart instructions and verify the version on the flash. The result remains visible until you choose **Done**.
+
+For a reinstall, use **Review saved** when available. **Other versions** lists compatible saved files and lets you select an extracted local `.bin`. Only use official downloads. The embedded MD5 checks for corruption and cannot establish authenticity.
 
 Bolt cannot read the installed version over USB. **Last flashed** records a completed transfer on this Mac. Updates performed elsewhere can make that record stale. A catalog listing alone does not establish compatibility.
 
