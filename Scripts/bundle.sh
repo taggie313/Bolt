@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP="build/Bolt.app"
-BETA=4
+BETA=5
 CONF="${1:-release}"
 
 echo "==> Building ($CONF, universal)"

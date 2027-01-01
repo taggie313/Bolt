@@ -2,6 +2,7 @@ import SwiftUI
 import GodoxKit
 
 struct ContentView: View {
+    @State private var guide: GuideSelection?
     @EnvironmentObject var model: AppModel
 
     var body: some View {
@@ -33,7 +34,7 @@ struct ContentView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         connectionHelp
-                        if !model.previousDevices.isEmpty { FlashHistory() }
+                        if !model.previousDevices.isEmpty { FlashHistory(openGuide: { guide = $0 }) }
                     }
                 }
             }
@@ -45,6 +46,9 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .sheet(item: Binding(get: { model.flow.review }, set: { if $0 == nil { model.cancelReview() } })) {
             InstallReview(selection: $0)
+        }
+        .sheet(item: $guide) {
+            UpdateGuide(selection: $0, detectedModel: model.identity?.deviceID, stage: model.stage)
         }
         .sheet(item: $model.editingVersion) { VersionEditor(record: $0) }
         .sheet(isPresented: $model.showReport) {
@@ -63,9 +67,19 @@ struct ContentView: View {
                     Text(L.t(model.stage == .identifying ? "status.identifying" : "device.waiting"))
                         .font(.title2.bold())
                 }
-                Text(copyText("Check Device Info first. Use a USB data cable and follow Godox’s update-mode instructions for your model.",
-                              "先查看设备信息。使用 USB 数据线并按照神牛说明进入对应型号的升级模式。"))
+                Text(copyText("Choose your flash for illustrated instructions. Use a charged battery and a USB data cable.",
+                              "选择闪光灯型号查看图解。请使用电量充足的电池和 USB 数据线。"))
                     .foregroundStyle(Theme.inkMuted)
+                Menu {
+                    ForEach(FlashFamily.allCases) { family in
+                        Button(family.rawValue) { guide = GuideSelection(family: family) }
+                    }
+                } label: {
+                    Label(L.t("hint.title"), systemImage: "questionmark.circle")
+                }
+                .fixedSize()
+                .controlSize(.large)
+                .tint(Theme.accent)
                 Label(copyText("Bolt will identify the flash. Only Install writes firmware.",
                                "Bolt 将识别闪光灯。仅点击安装才会写入固件。"), systemImage: "checkmark.shield")
                     .foregroundStyle(Theme.inkMuted)

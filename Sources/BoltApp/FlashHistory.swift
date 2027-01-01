@@ -20,6 +20,7 @@ struct PreviousFlash: Identifiable {
 }
 
 struct FlashHistory: View {
+    let openGuide: (GuideSelection) -> Void
     @EnvironmentObject var model: AppModel
 
     var body: some View {
@@ -45,7 +46,7 @@ struct FlashHistory: View {
             }
             VStack(spacing: 0) {
                 ForEach(model.previousFlashes) { flash in
-                    FlashRow(flash: flash, checking: model.loadingCatalog)
+                    FlashRow(flash: flash, checking: model.loadingCatalog, openGuide: openGuide)
                         .padding(.horizontal, 18).padding(.vertical, 14)
                         .overlay(alignment: .bottom) { Divider() }
                 }
@@ -61,6 +62,7 @@ struct FlashHistory: View {
 private struct FlashRow: View {
     let flash: PreviousFlash
     let checking: Bool
+    let openGuide: (GuideSelection) -> Void
 
     private var status: String {
         switch flash.result?.status {
@@ -94,6 +96,10 @@ private struct FlashRow: View {
                     Text(copyText("Latest from Godox", "神牛最新版本")) + Text("  " + entry.version).bold()
                         .foregroundColor(newer ? Theme.accent : Theme.ink)
                 }
+            }
+            if let selection = GuideSelection(savedModel: record.deviceID) {
+                Button(L.t("hint.title")) { openGuide(selection) }
+                    .buttonStyle(.link).tint(Theme.accent)
             }
             VersionControl(record: record)
             if let entry = flash.result?.entry {

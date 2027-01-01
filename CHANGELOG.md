@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.5
+
+- Open an illustrated update-mode guide from the waiting screen or a previously connected flash. See which control or USB port to use on the iT32, iT32R, iT30Pro, V480 and V1 mid.
+- Follow live USB detection and check the detected model against the guide. Choosing a guide has no effect on firmware selection or write eligibility.
+- The guides are based on Godox documentation. They have not been tested on hardware for this release. The V480 connection sequence and required power state are unverified. Support tiers are unchanged.
+
 ## 0.1.0-beta.4
 
 - Request exclusive USB access. Guard against ordinary quit and window close during transfers.

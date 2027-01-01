@@ -34,14 +34,14 @@ Expand **What’s changed** to see Godox notes after your confirmed version thro
 
 ## Check before updating
 
-1. Check the exact model, mount and installed version on the flash. Follow Godox's model-specific instructions for power and USB update mode. Close other updater apps and connect only one device with a reliable data cable.
+1. Check the exact model, mount and installed version on the flash. Choose **How to enter update mode** on the waiting screen or beside a remembered flash. Follow the highlighted controls. If your layout differs, stop and check Godox’s instructions for your exact model. Close other updater apps and connect only one device with a reliable data cable.
 2. Stop if the model or mount is uncertain. Click **Download** beside the version you want. Bolt checks the file and opens a review without writing to the flash.
 3. Check the model, version and source in the review. **Cancel** keeps the checked file ready for review until you change the connection or file. Confirm the physical model and battery charge. Only **Install** starts the transfer. Keep the Mac powered and awake, the lid open and USB connected until the transfer finishes.
 4. After a successful transfer, follow Godox’s restart instructions and verify the version on the flash. The result remains visible until you choose **Done**.
 
 For a reinstall, use **Review saved** when available. **Other versions** lists compatible saved files and lets you select an extracted local `.bin`. Only use official downloads. The embedded MD5 checks for corruption and cannot establish authenticity.
 
-Bolt cannot read the installed version over USB. A completed transfer stays unconfirmed until you restart and check Device Info. Use **Confirm version** to record what you see or mark a failed restart. Reporting success confirms the target locally only for a matching beta 4 transfer with a serial number and no subsequent correction. Updates performed elsewhere can make that record stale. A catalog listing alone does not establish compatibility.
+Bolt cannot read the installed version over USB. A completed transfer stays unconfirmed until you restart and check Device Info. Use **Confirm version** to record what you see or mark a failed restart. Reporting success confirms the target locally only for a matching transfer from beta 4 or later with a serial number and no subsequent correction. Updates performed elsewhere can make that record stale. A catalog listing alone does not establish compatibility.
 
 ## Command line
 

@@ -63,8 +63,6 @@ public enum L {
         "status.done":         [.english: "Transfer complete. Check the version on the flash.", .chinese: "传输完成，请在闪光灯上确认版本。"],
         "hint.title":          [.english: "How to enter update mode",
                                 .chinese: "如何进入升级模式"],
-        "hint.body":           [.english: "Power the flash off, hold SET, then connect it over USB. Or from the menu, open Device Info and choose firmware upgrade.",
-                                .chinese: "关机状态下按住 SET 键，再插入 USB 连接电脑。或开机后进入菜单，找到设备信息，点击固件升级。"],
         "hint.battery":        [.english: "Make sure the battery is well charged before updating.",
                                 .chinese: "请不要在电量不足时进行固件升级操作。"],
         "device.lastwritten":  [.english: "Last written by Bolt", .chinese: "Bolt 上次写入"],
