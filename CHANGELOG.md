@@ -3,7 +3,7 @@
 ## 0.1.0-beta.4
 
 - Request exclusive USB access. Guard against ordinary quit and window close during transfers.
-- Keep the target and current version visible, flag untested iT32 versions and require explicit downgrade consent in the app.
+- Keep the target and current version visible, flag untested iT32 versions and require consent for known or possible downgrades. Pin the exact reviewed iT32 V1.17 file.
 - Mark transfers unfinished before writing from the CLI and prevent idle sleep. Require fresh confirmation for units without a serial number.
 - Clarify experimental file rejection and distinguish reporting storage and delivery errors.
 

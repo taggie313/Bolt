@@ -16,7 +16,10 @@ final class AppModel: ObservableObject {
         case failed(String)
     }
 
-    @Published private(set) var stage: Stage = .waiting
+    let protection = TransferWindowGuard()
+    @Published private(set) var stage: Stage = .waiting {
+        didSet { protection.setActive(updating) }
+    }
     @Published private(set) var identity: DeviceIdentity?
     @Published private(set) var generationName: String = ""
     @Published private(set) var catalogEntry: CatalogEntry?
@@ -190,7 +193,20 @@ final class AppModel: ObservableObject {
         // Don't disturb an in-flight update.
         guard !updating, !showingResult else { return }
 
-        let found = (try? HIDDevice.discover(matching: Generations.allMatches)) ?? []
+        let found: [HIDDeviceInfo]
+        do { found = try HIDDevice.discover(matching: Generations.allMatches) }
+        catch {
+            lastSignature = nil
+            resetSelection()
+            editingVersion = nil
+            device?.close()
+            device = nil
+            identity = nil
+            deviceRecord = nil
+            catalogEntry = nil
+            stage = .failed(error.localizedDescription)
+            return
+        }
         let signature = found.map { "\($0.vendorID):\($0.productID):\($0.serialNumber):\($0.locationID)" }
             .joined(separator: ",")
         guard signature != lastSignature else { return }
@@ -367,7 +383,9 @@ final class AppModel: ObservableObject {
                 defer { try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent()) }
                 guard session == connection else { return }
                 guard fw.version == entry.version else {
-                    throw URLError(.cannotDecodeContentData)
+                    stage = .failed(copyText("Godox listed \(entry.version), but the download contains \(fw.version). Refresh the catalog.",
+                                             "神牛目录版本 \(entry.version) 与下载文件 \(fw.version) 不符。请刷新目录。"))
+                    return
                 }
                 prepare(.godox) { fw }
                 guard stage == .ready else { return }
@@ -391,11 +409,13 @@ final class AppModel: ObservableObject {
 
     func cancelReview() { flow.cancel() }
 
-    func startUpdate(approval: UUID, experimentalConsent: Bool) {
+    func startUpdate(approval: UUID, experimentalConsent: Bool, versionConsent: Bool) {
         // Recheck USB topology at confirmation, including a second attached flash.
         poll()
         guard supportsWrites, stage == .ready, !downloading, let device, let identity,
               let generation = Generations.generation(for: identity.info.match) as? G3,
+              let target = flow.review?.firmware.version,
+              VersionRisk(current: deviceRecord?.knownVersion, target: target).permits(acknowledged: versionConsent),
               let firmware = flow.approve(approval) else { return }
 
         let trial = tier == .experimental

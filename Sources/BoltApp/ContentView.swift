@@ -191,10 +191,10 @@ private struct FirmwarePanel: View {
         if model.downloading {
             ProgressView(copyText("Downloading and checking \(version)…", "正在下载并检查 \(version)…"))
                 .frame(maxWidth: .infinity)
+        } else if model.tier == .experimental && model.reports.pending != nil {
+            Text(copyText("Submit the pending report above to unlock experimental installs.", "请先提交上方的待处理报告。")).foregroundStyle(Theme.accent)
         } else {
-            if model.tier == .experimental && model.reports.pending != nil {
-                Text(copyText("Submit the pending report above to unlock experimental installs.", "请先提交上方的待处理报告。")).foregroundStyle(Theme.accent)
-            } else if let file = model.flow.selection?.firmware {
+            if let file = model.flow.selection?.firmware {
                 Text(copyText("\(file.version) is ready for review. Nothing has been written.",
                               "\(file.version) 已准备好供检查。尚未写入。"))
             } else if savedLatest != nil {
@@ -245,17 +245,14 @@ struct InstallReview: View {
     @State private var confirmed = false
     @State private var consent = false
     @State private var downgradeAccepted = false
-    private var downgrade: Bool {
-        guard let current = model.deviceRecord?.knownVersion else { return false }
-        return FirmwareVersion(version) < current
-    }
+    private var risk: VersionRisk { VersionRisk(current: model.deviceRecord?.knownVersion, target: version) }
     private var current: String {
         if model.deviceRecord?.restartFailed == true { return copyText("Restart failed · Unknown", "重启失败 · 未知") }
         if model.deviceRecord?.transferUnfinished == true { return copyText("Interrupted · Unknown", "传输中断 · 未知") }
         return model.deviceRecord?.confirmedVersion ?? copyText("Unknown · Check Device Info", "未知 · 请查看设备信息")
     }
     private var enabled: Bool {
-        confirmed && (!downgrade || downgradeAccepted) && (model.tier == .verified || (model.tier == .experimental && consent && model.reports.pending == nil))
+        confirmed && risk.permits(acknowledged: downgradeAccepted) && (model.tier == .verified || (model.tier == .experimental && consent && model.reports.pending == nil))
     }
     private var version: String { selection.firmware.version }
 
@@ -286,8 +283,8 @@ struct InstallReview: View {
                     DisclosureGroup(copyText("File details", "文件详情")) {
                         Text(selection.firmware.name).font(.callout.monospaced()).textSelection(.enabled)
                     }
-                    Label(model.deviceName == "iT30ProS"
-                          ? copyText("Exact match for Godox’s iT30Pro S V1.07 file.", "与神牛 iT30Pro S V1.07 文件完全一致。")
+                    Label(model.deviceName != "iT32" || version == "V1.17"
+                          ? copyText("Exact match for the reviewed Godox file.", "与已检查的神牛文件完全一致。")
                           : copyText("Model, size and checksum match. Use only official files.", "型号、大小及校验和匹配。仅使用官方文件。"),
                           systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good)
                     if let latest = model.catalogEntry?.version, FirmwareVersion(version) < FirmwareVersion(latest) {
@@ -300,7 +297,11 @@ struct InstallReview: View {
             Text(copyText("Install writes immediately. Keep USB connected and your Mac awake. An interruption can leave the flash unusable.",
                           "安装将立即写入。请保持 USB 连接和 Mac 唤醒。中断可能导致闪光灯无法使用。"))
                 .foregroundStyle(Theme.accent)
-            if downgrade {
+            if risk == .unknown {
+                Toggle(copyText("I don’t know the installed version. I accept that \(version) could be a downgrade.",
+                                "当前版本未知。我接受安装 \(version) 可能导致降级。"), isOn: $downgradeAccepted)
+                    .toggleStyle(.checkbox).foregroundStyle(Theme.accent)
+            } else if risk == .downgrade {
                 Toggle(copyText("I understand this downgrades my flash from \(current) to \(version).",
                                 "我了解此操作会从 \(current) 降级至 \(version)。"), isOn: $downgradeAccepted)
                     .toggleStyle(.checkbox).foregroundStyle(Theme.bad)
@@ -318,15 +319,15 @@ struct InstallReview: View {
             Toggle(isOn: $confirmed) {
                 Text(model.deviceName == "iT32"
                      ? copyText("I checked the flash is a standard iT32 and has enough charge.", "我已确认设备为标准版 iT32，且电量充足。")
-                     : copyText("I checked the model (\(model.deviceLabel)), mount and battery charge.", "已确认型号（\(model.deviceLabel)）、卡口及电量。"))
+                     : copyText("I checked the model, mount and battery charge on this flash.", "已确认型号（\(model.deviceLabel)）、卡口及电量。"))
             }.toggleStyle(.checkbox)
             Divider()
             HStack(spacing: 16) {
                 Button(L.t("action.cancel")) { model.cancelReview() }
                     .keyboardShortcut(.cancelAction).buttonStyle(SecondaryButtonStyle())
-                Button(copyText("Install \(version) on \(model.deviceName)", "将 \(version) 安装到 \(model.deviceName)")) {
+                Button(copyText("Install \(version) on \(model.deviceLabel)", "将 \(version) 安装到 \(model.deviceName)")) {
                     guard enabled else { return }
-                    model.startUpdate(approval: selection.id, experimentalConsent: consent)
+                    model.startUpdate(approval: selection.id, experimentalConsent: consent, versionConsent: downgradeAccepted)
                 }.buttonStyle(PrimaryButtonStyle(enabled: enabled)).disabled(!enabled)
             }
         }

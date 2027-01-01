@@ -31,6 +31,7 @@ public enum UpdateError: Error, LocalizedError {
     case deviceRefused(command: UInt8)
     case experimentalAppRequired
     case experimentalMismatch(String, String)
+    case unverifiedIT32Image
     case unverifiedSonyImage
     case invalidImage
     case noIdentity
@@ -48,6 +49,8 @@ public enum UpdateError: Error, LocalizedError {
             return "Experimental installs require consent and reporting in the Bolt app."
         case .experimentalMismatch(let model, let version):
             return "File rejected. Choose the exact Godox download for \(model) \(version)."
+        case .unverifiedIT32Image:
+            return "This file does not match the reviewed Godox iT32 V1.17 download."
         case .unverifiedSonyImage:
             return "This file does not match the verified Godox iT30Pro S V1.07 download."
         case .invalidImage: return "Unexpected firmware size or missing checksum. Choose an official iT32 image."

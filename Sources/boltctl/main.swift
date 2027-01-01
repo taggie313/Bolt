@@ -12,7 +12,8 @@ USAGE
   boltctl plan <file.bin>        Show the exact frame sequence an update would send
   boltctl catalog [device]       Fetch Godox's live firmware index
   boltctl generations            Show update generations and their coverage
-  boltctl flash <file.bin> --write   Write firmware to the connected device
+  boltctl flash <file.bin> --write [--accept-version-risk]
+                                 Explicit consent for unknown versions or downgrades
   boltctl history                Devices Bolt has seen, and what it last wrote
   boltctl sweep [--quiet]        Check Godox for firmware newer than the version
                                  confirmed for each known device
@@ -188,6 +189,13 @@ case "flash":
         fail("this firmware is for \(fwFlash.deviceID), but the connected unit is \(idF.deviceID).")
     }
     let record = DeviceHistory.recordSeen(idF)
+    if idF.deviceID == "iT32", fwFlash.version != "V1.17" {
+        print("Untested firmware. Only V1.17 has been tested on iT32 hardware.")
+    }
+    let risk = record.knownVersion.map { FirmwareVersion(fwFlash.version) < $0 } ?? true
+    if risk && !args.contains("--accept-version-risk") {
+        fail("Current version \(record.confirmedVersion ?? "unknown") → \(fwFlash.version) on \(idF.deviceID). This could downgrade the flash. Check Device Info and add --accept-version-risk to proceed.")
+    }
     guard DeviceHistory.confirm(id: record.id, version: nil, startingTransfer: true) != nil else {
         fail("Could not save device history. Nothing was written.")
     }

@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import GodoxKit
 @testable import BoltApp
@@ -30,5 +31,36 @@ final class BetaFourTests: XCTestCase {
         let catalog = try Catalog.parse(Data(#"{"Firmwares":[{"device_id":"iT32","version":"V1.18"}]}"#.utf8))
         XCTAssertTrue(PreviousFlash.rows([record], catalog: catalog).isEmpty)
         XCTAssertTrue(Sweep.run(catalog: catalog, records: [record]).isEmpty)
+    }
+}
+
+extension BetaFourTests {
+    func testUnknownAndDowngradeRequireExplicitConsent() {
+        for current in [nil, FirmwareVersion(""), FirmwareVersion("V1.18")] {
+            let risk = VersionRisk(current: current, target: "V1.17")
+            XCTAssertFalse(risk.permits(acknowledged: false))
+            XCTAssertTrue(risk.permits(acknowledged: true))
+        }
+        XCTAssertTrue(VersionRisk(current: FirmwareVersion("V1.16"), target: "V1.17").permits(acknowledged: false))
+    }
+
+    @MainActor func testTransferGuardWithoutMainWindow() async {
+        let app = NSApplication.shared
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let protection = TransferWindowGuard()
+        let delegate = TerminationGuard()
+        delegate.protection = protection
+        XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateNow)
+        for _ in 0..<2 {
+            protection.setActive(true)
+            protection.attach(window)
+            XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateCancel)
+            XCTAssertFalse(window.styleMask.contains(.closable))
+            protection.setActive(false)
+            XCTAssertTrue(window.styleMask.contains(.closable))
+            XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateNow)
+        }
+        window.close()
     }
 }

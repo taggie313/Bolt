@@ -76,7 +76,7 @@ final class UpdaterLease {
 public final class HIDDevice: @unchecked Sendable {
     public let info: HIDDeviceInfo
 
-    private let lease: UpdaterLease
+    private var lease: UpdaterLease?
     private let device: IOHIDDevice
     /// Retained for the life of the connection: releasing the manager closes
     /// every device it opened, so this must outlive `device`.
@@ -169,7 +169,9 @@ public final class HIDDevice: @unchecked Sendable {
         let ready = DispatchSemaphore(value: 0)
         let t = Thread { [weak self] in
             guard let self else { return }
+            self.lock.lock()
             self.runLoop = CFRunLoopGetCurrent()
+            self.lock.unlock()
 
             let ctx = Unmanaged.passUnretained(self).toOpaque()
             // Keep HID's borrowed buffer alive until the device is unscheduled.
@@ -192,6 +194,11 @@ public final class HIDDevice: @unchecked Sendable {
                 IOHIDDeviceUnscheduleFromRunLoop(self.device, loop, CFRunLoopMode.defaultMode.rawValue)
                 IOHIDDeviceClose(self.device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
                 IOHIDManagerClose(self.manager, 0)
+                self.lock.lock()
+                self.runLoop = nil
+                self.lease = nil
+                self.lock.broadcast()
+                self.lock.unlock()
             }
         }
         t.name = "GodoxKit.HIDDevice"
@@ -255,10 +262,14 @@ public final class HIDDevice: @unchecked Sendable {
 
     public func close() {
         lock.lock(); defer { lock.unlock() }
-        guard !closed else { return }
-        closed = true
-        thread?.cancel()
-        if let rl = runLoop { CFRunLoopStop(rl) }
+        if !closed {
+            closed = true
+            thread?.cancel()
+            if let rl = runLoop { CFRunLoopStop(rl) }
+        }
+        // Rescan may reopen immediately. Wait until both the HID seize and file lock are gone.
+        guard Thread.current !== thread else { return }
+        while lease != nil { lock.wait() }
     }
 
     deinit { close() }

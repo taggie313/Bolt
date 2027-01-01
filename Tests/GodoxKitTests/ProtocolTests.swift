@@ -258,7 +258,11 @@ final class FirmwareFileTests: XCTestCase {
         func check(_ name: String, model: String = "iT32") throws {
             try FirmwareFile(data: container(name: name, payload: bytes)).validateForWrite(to: model)
         }
-        try check("iT32_V1.17_神牛.bin")
+        XCTAssertThrowsError(try check("iT32_V1.17_神牛.bin"))
+        XCTAssertThrowsError(try check("iT32_V1.017.bin"))
+        if let image = ProcessInfo.processInfo.environment["BOLT_IT32_IMAGE"] {
+            try FirmwareFile(contentsOf: URL(fileURLWithPath: image)).validateForWrite(to: "iT32")
+        }
         try check("iT32_V1.18.bin")
         for name in ["iT32R_V1.18.bin", "iT32_Unknown_Model_V1.18.bin",
                      "iT32_V1.18_special.bin", "iT32_V1.18.bin\n", "iT32_Vx.bin"] {

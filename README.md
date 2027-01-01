@@ -8,7 +8,7 @@ A native macOS firmware updater for Godox flashes. Bolt includes a SwiftUI app, 
 | --- | --- |
 | Verified | iT32 (only V1.17 tested on hardware, other versions require file checks) and iT30Pro S (V1.06 → V1.07 confirmed, V1.07 file only) |
 | Experimental | iT30Pro C/N/F V1.02, O/L V1.01 · iT32R V1.02 · V480 C/S/F/O V1.03, N V1.04 · V1mid C/S/F/O V1.00, N V1.01 |
-| Unsupported | All other devices. No writes. G3 catalog browsing and file inspection remain available. |
+| Unsupported | All other devices. No writes. Use the source-built CLI for standalone G3 catalog browsing and file inspection. |
 
 Experimental installs require the exact reviewed Godox file and explicit agreement in the Mac app. These models have not been tested on hardware. After transfer, restart and verify operation and version before reporting success. Use **Report result** for success or failure. Bolt sends the model, target version, outcome, failure category if applicable and a random report ID to bolt.elusive.net. Reports expire after 180 days. A pending report survives relaunch and blocks further experimental installs on this Mac until acknowledged. Verified installs remain available. If delivery keeps failing, retain the pending report and open a GitHub issue with your Bolt version and model. Omit serial numbers.
 
@@ -24,7 +24,7 @@ swift test
 open build/Bolt.app
 ```
 
-The build creates a locally signed universal app. You can copy it to Applications. No device is needed to build or run the tests.
+Run `./Scripts/release.sh` for an app-only ZIP and SHA-256 file under `build/dist`. Public releases use Developer ID signing, notarization and stapling. Local builds default to ad-hoc signing. The build creates a locally signed universal app. You can copy it to Applications. No device is needed to build or run the tests.
 
 ## Check your flashes without connecting them
 
@@ -41,9 +41,11 @@ Expand **What’s changed** to see Godox notes after your confirmed version thro
 
 For a reinstall, use **Review saved** when available. **Other versions** lists compatible saved files and lets you select an extracted local `.bin`. Only use official downloads. The embedded MD5 checks for corruption and cannot establish authenticity.
 
-Bolt cannot read the installed version over USB. A completed transfer stays unconfirmed until you restart and check Device Info. Use **Confirm version** to record what you see or mark a failed restart. Reporting experimental success also confirms the target locally for transfers started in beta 3. Updates performed elsewhere can make that record stale. A catalog listing alone does not establish compatibility.
+Bolt cannot read the installed version over USB. A completed transfer stays unconfirmed until you restart and check Device Info. Use **Confirm version** to record what you see or mark a failed restart. Reporting experimental success also confirms the target locally for transfers started in beta 3 or later. Updates performed elsewhere can make that record stale. A catalog listing alone does not establish compatibility.
 
 ## Command line
+
+The public ZIP contains the app only. Build boltctl from source. The CLI has no review sheet. Writes require --write and an additional --accept-version-risk when the current version is unknown or the target is older. Check the installed version and target yourself before using it. Only V1.17 has been tested on iT32 hardware, and Bolt requires that exact reviewed file for V1.17.
 
 These examples do not write to a flash.
 

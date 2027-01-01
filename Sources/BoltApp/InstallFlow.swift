@@ -5,6 +5,17 @@ func copyText(_ english: String, _ chinese: String) -> String {
     L.current == .chinese ? chinese : english
 }
 
+enum VersionRisk: Equatable {
+    case unknown, downgrade, none
+
+    init(current: FirmwareVersion?, target: String) {
+        guard let current, current.isParsable else { self = .unknown; return }
+        self = FirmwareVersion(target) < current ? .downgrade : .none
+    }
+
+    func permits(acknowledged: Bool) -> Bool { self == .none || acknowledged }
+}
+
 struct InstallFlow {
     enum Source {
         case godox, saved, local
