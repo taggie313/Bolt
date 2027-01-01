@@ -18,6 +18,12 @@ struct ContentView: View {
                         .buttonStyle(SecondaryButtonStyle())
                 }
             }
+            if !model.updating, !model.showingResult, let report = model.reports.pending {
+                Button { model.showReport = true } label: {
+                    Label(copyText("Report result", "提交结果") + " · " + report.model + " " + report.version,
+                          systemImage: "paperplane")
+                }.buttonStyle(SecondaryButtonStyle())
+            }
             if model.updating || model.showingResult {
                 TransferPanel()
             } else if model.identity != nil {
@@ -39,6 +45,9 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .sheet(item: Binding(get: { model.flow.review }, set: { if $0 == nil { model.cancelReview() } })) {
             InstallReview(selection: $0)
+        }
+        .sheet(isPresented: $model.showReport) {
+            if let report = model.reports.pending { ReportView(report: report) }
         }
         .sheet(isPresented: $model.showingPlan) { PlanSheet() }
     }
@@ -83,7 +92,10 @@ private struct DeviceSummary: View {
                         .foregroundStyle(Theme.inkMuted)
                 }
                 Spacer()
-                Pill(text: L.t("device.connected"))
+                VStack(alignment: .trailing, spacing: 6) {
+                    Text(L.t("device.connected")).font(.callout)
+                    TierBadge(tier: model.tier)
+                }
             }
         }
     }
@@ -98,6 +110,10 @@ private struct FirmwarePanel: View {
             VStack(alignment: .leading, spacing: 14) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
+                        if let trial = Support.trials[model.deviceName] {
+                            Text(copyText("Experimental · Only \(trial.version) is eligible. A result report is required.",
+                                          "实验性 · 仅支持 \(trial.version)。必须报告结果。")).foregroundStyle(Theme.accent)
+                        }
                         if !model.supportsWrites {
                             Text(copyText("Inspection only · Writing is unavailable for this model.",
                                           "仅可查看 · 此型号不支持写入。")).bold()
@@ -233,52 +249,71 @@ struct InstallReview: View {
     @EnvironmentObject var model: AppModel
     let selection: InstallFlow.Selection
     @State private var confirmed = false
+    @State private var consent = false
+    private var enabled: Bool {
+        confirmed && (model.tier == .verified || (model.tier == .experimental && consent && model.reports.pending == nil))
+    }
     private var version: String { selection.firmware.version }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label(copyText("Review before writing", "写入前确认"), systemImage: "bolt.shield")
-                .foregroundStyle(Theme.accent).font(.headline)
-            Text(model.deviceLabel).font(.title.bold())
-            Text(model.usbID).foregroundStyle(Theme.inkMuted)
-            Divider()
-            LabeledContent(copyText("Firmware to install", "待安装固件"), value: version).font(.headline)
-            LabeledContent(copyText("Source", "来源"), value: selection.source.label)
-            DisclosureGroup(copyText("File details", "文件详情")) {
-                Text(selection.firmware.name).font(.callout.monospaced()).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    TierBadge(tier: model.tier)
+                    Label(copyText("Review before writing", "写入前确认"), systemImage: "bolt.shield")
+                        .foregroundStyle(Theme.accent).font(.headline)
+                    Text(model.deviceLabel).font(.title.bold())
+                    Text(model.usbID).foregroundStyle(Theme.inkMuted)
+                    Divider()
+                    LabeledContent(copyText("Firmware to install", "待安装固件"), value: version).font(.headline)
+                    LabeledContent(copyText("Source", "来源"), value: selection.source.label)
+                    DisclosureGroup(copyText("File details", "文件详情")) {
+                        Text(selection.firmware.name).font(.callout.monospaced()).textSelection(.enabled)
+                    }
+                    Label(model.deviceName == "iT30ProS"
+                          ? copyText("Exact match for Godox’s iT30Pro S V1.07 file.", "与神牛 iT30Pro S V1.07 文件完全一致。")
+                          : copyText("Model, size and checksum match. Use only official files.", "型号、大小及校验和匹配。仅使用官方文件。"),
+                          systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good)
+                    if let latest = model.catalogEntry?.version, FirmwareVersion(version) < FirmwareVersion(latest) {
+                        Text(copyText("Older than the latest release (\(latest)).", "早于最新版本（\(latest)）。"))
+                            .foregroundStyle(Theme.accent).bold()
+                    }
+                    if let last = model.deviceRecord?.knownVersion, FirmwareVersion(version) <= last {
+                        Text(copyText("Bolt last wrote \(last). Check the version on your flash before continuing.",
+                                      "Bolt 上次写入 \(last)。继续前请检查闪光灯上的版本。")).bold()
+                    }
+                    Text(copyText("Install starts writing immediately. Keep USB connected and the Mac awake. An interruption can leave the flash unusable.",
+                                  "点击安装将立即写入。请保持 USB 连接和 Mac 唤醒。中断可能导致闪光灯无法使用。"))
+                        .foregroundStyle(Theme.accent)
+                    if model.tier == .experimental {
+                        Text(copyText("Exact file verified. Hardware untested. Recovery is not guaranteed.",
+                                      "文件已核对，硬件尚未测试。无法保证恢复。")).bold().foregroundStyle(Theme.accent)
+                        if model.reports.pending != nil {
+                            Text(copyText("Cancel and report the previous result first.", "请取消并先报告上次结果。"))
+                        } else {
+                            Toggle(copyText("I accept the risk and will report success or failure to Bolt before another experimental install. Only model, version, result and a random ID are sent.",
+                                            "我接受风险并同意在下一次实验性安装前报告成功或失败。仅发送型号、版本、结果及随机编号。"), isOn: $consent)
+                                .toggleStyle(.checkbox)
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(3)
             }
-            Label(model.deviceName == "iT30ProS"
-                  ? copyText("Exact match for Godox’s iT30Pro S V1.07 file.", "与神牛 iT30Pro S V1.07 文件完全一致。")
-                  : copyText("Model, size and checksum match. Use only official files.", "型号、大小及校验和匹配。仅使用官方文件。"),
-                  systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good)
-            if let latest = model.catalogEntry?.version, FirmwareVersion(version) < FirmwareVersion(latest) {
-                Text(copyText("Older than the latest release (\(latest)).", "早于最新版本（\(latest)）。"))
-                    .foregroundStyle(Theme.accent).bold()
-            }
-            if let last = model.deviceRecord?.knownVersion, FirmwareVersion(version) <= last {
-                Text(copyText("Bolt last wrote \(last). Check the version on your flash before continuing.",
-                              "Bolt 上次写入 \(last)。继续前请检查闪光灯上的版本。")).bold()
-            }
-            Text(copyText("Install starts writing immediately. Keep USB connected and the Mac awake. An interruption can leave the flash unusable.",
-                          "点击安装将立即写入。请保持 USB 连接和 Mac 唤醒。中断可能导致闪光灯无法使用。"))
-                .foregroundStyle(Theme.accent)
             Toggle(isOn: $confirmed) {
                 Text(model.deviceName == "iT32"
                      ? copyText("I checked the flash is a standard iT32 and has enough charge.", "我已确认设备为标准版 iT32，且电量充足。")
-                     : copyText("I checked the flash is an iT30Pro S for Sony and has enough charge.", "我已确认设备为索尼版 iT30Pro S，且电量充足。"))
+                     : copyText("I checked the model (\(model.deviceLabel)), mount and battery charge.", "已确认型号（\(model.deviceLabel)）、卡口及电量。"))
             }.toggleStyle(.checkbox)
             Divider()
             HStack(spacing: 16) {
                 Button(L.t("action.cancel")) { model.cancelReview() }
                     .keyboardShortcut(.cancelAction).buttonStyle(SecondaryButtonStyle())
                 Button(copyText("Install \(version) on \(model.deviceLabel)", "将 \(version) 安装到 \(model.deviceName)")) {
-                    guard confirmed else { return }
-                    model.startUpdate(approval: selection.id)
-                }.buttonStyle(PrimaryButtonStyle(enabled: confirmed)).disabled(!confirmed)
+                    guard enabled else { return }
+                    model.startUpdate(approval: selection.id, experimentalConsent: consent)
+                }.buttonStyle(PrimaryButtonStyle(enabled: enabled)).disabled(!enabled)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(26).frame(width: 495)
+        .padding(22).frame(width: 520, height: 510)
         .background(Theme.background).preferredColorScheme(.dark)
     }
 }
@@ -317,7 +352,14 @@ struct TransferPanel: View {
                 default: EmptyView()
                 }
                 if model.showingResult {
-                    Button(copyText("Done", "完成")) { model.dismissResult() }.buttonStyle(PrimaryButtonStyle())
+                    HStack {
+                        if model.tier == .experimental && model.reports.pending != nil {
+                            Button(copyText("Report result", "报告结果")) { model.showReport = true }
+                                .buttonStyle(PrimaryButtonStyle())
+                        }
+                        Button(copyText("Done", "完成")) { model.dismissResult() }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }

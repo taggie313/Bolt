@@ -260,7 +260,7 @@ final class FirmwareFileTests: XCTestCase {
         }
         try check("iT32_V1.17_神牛.bin")
         try check("iT32_V1.18.bin")
-        for name in ["iT32R_V1.18.bin", "iT32_Honor_of_Kings_V1.18.bin",
+        for name in ["iT32R_V1.18.bin", "iT32_Unknown_Model_V1.18.bin",
                      "iT32_V1.18_special.bin", "iT32_V1.18.bin\n", "iT32_Vx.bin"] {
             XCTAssertThrowsError(try check(name))
         }

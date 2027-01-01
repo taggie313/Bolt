@@ -145,7 +145,15 @@ public struct FirmwareFile: Sendable {
     }
 
     /// Both UI and CLI use this before allowing the first update report.
-    public func validateForWrite(to model: String) throws {
+    public func validateForWrite(to model: String, allowExperimental: Bool = false) throws {
+        if let expected = Support.trials[model] {
+            guard allowExperimental, name == "\(model)_\(expected.version).bin",
+                  containerSHA256 == expected.hash, integrity == .verified else {
+                throw UpdateError.notImplemented(generation: model, reason:
+                    "Experimental. Use the Bolt app with the exact Godox \(model) \(expected.version) file.")
+            }
+            return
+        }
         // Pin the entire official Sony download. The shared container name
         // alone must never authorize writes to an iT30S or V480S.
         if model == "iT30ProS" {

@@ -78,6 +78,7 @@ private struct FlashRow: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text(AppModel.label(for: record.deviceID)).font(.headline)
+                TierBadge(tier: Support.tier(record.deviceID))
                 Spacer()
                 Pill(text: status, tint: newer ? Theme.accent : Theme.inkMuted)
             }

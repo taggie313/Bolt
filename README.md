@@ -2,14 +2,15 @@
 
 A native macOS firmware updater for Godox flashes. Bolt includes a SwiftUI app, the `boltctl` command-line tool and the GodoxKit Swift library. It runs on Apple silicon and Intel Macs with macOS 13 or later. No Rosetta required.
 
-**Experimental beta · Writes limited to the standard iT32 and iT30Pro S V1.07.** A previous build successfully wrote V1.17 to a standard iT32. This candidate still needs a hardware retest. A failed update can leave a flash unusable. Recovery is not guaranteed.
+**Public beta.** Hardware checks used earlier builds. A failed update can leave a flash unusable. Recovery is not guaranteed.
 
-| Device | Coverage |
+| Support | Models and firmware |
 | --- | --- |
-| Standard iT32 (G3) | Identification, firmware download, inspection and experimental writing |
-| iT30Pro S (G3, Sony) | Only the verified Godox V1.07 file. V1.06 → V1.07 confirmed on one flash using a test build. |
-| iT32R, special editions and other G3 devices | Catalog browsing and file inspection. USB identification is unverified. Writes disabled. |
-| G1 and G2 | Unsupported |
+| Verified | iT32 (V1.17 confirmed) and iT30Pro S (V1.06 → V1.07 confirmed, V1.07 file only) |
+| Experimental | iT30Pro C/N/F V1.02, O/L V1.01 · iT32R V1.02 · V480 C/S/F/O V1.03, N V1.04 · V1mid C/S/F/O V1.00, N V1.01 |
+| Unsupported | All other devices. No writes. G3 catalog browsing and file inspection remain available. |
+
+Experimental installs require the exact reviewed Godox file and explicit agreement in the Mac app. These models have not been tested on hardware. After transfer, restart and verify operation and version before reporting success. Use **Report result** for success or failure. Bolt sends the model, target version, outcome and a random report ID to bolt.elusive.net. Reports expire after 180 days. A pending report survives relaunch and blocks further experimental installs on this Mac until acknowledged. Verified installs remain available.
 
 Bolt is an independent project with no affiliation with Godox. Firmware and instruction PDFs are available from [Godox](https://www.godox.com/) and are excluded from this repository.
 
@@ -31,8 +32,8 @@ Open Bolt with no flash connected. **Previously connected** compares each unit�
 
 ## Check before updating
 
-1. Check the exact model, edition and installed version on the flash. Follow Godox's model-specific instructions for power and USB update mode. Close other updater apps and connect only one device with a reliable data cable.
-2. Check the model and edition. Stop if the edition is uncertain, even when Bolt reports iT32. Click **Download** beside the version you want. Bolt checks the file and opens a review without writing to the flash.
+1. Check the exact model, mount and installed version on the flash. Follow Godox's model-specific instructions for power and USB update mode. Close other updater apps and connect only one device with a reliable data cable.
+2. Stop if the model or mount is uncertain. Click **Download** beside the version you want. Bolt checks the file and opens a review without writing to the flash.
 3. Check the model, version and source in the review. **Cancel** keeps the checked file ready for review until you change the connection or file. Confirm the physical model and battery charge. Only **Install** starts the transfer. Keep the Mac powered and awake, the lid open and USB connected until the transfer finishes.
 4. After a successful transfer, follow Godox’s restart instructions and verify the version on the flash. The result remains visible until you choose **Done**.
 
@@ -59,4 +60,4 @@ The changelog command extracts entries from an archived instructions PDF when on
 
 Bolt fetches the G3 catalog from www.godox.com and downloads selected archives from Godox. Device history (including USB serial numbers), firmware and PDFs stay under `~/Library/Application Support/Bolt/`. Downloads may also leave temporary files. Bolt does not send device history to Godox.
 
-For a bug report, include the Bolt version, macOS version, Mac architecture, exact model and edition, firmware version and the step that failed. Redact serial numbers, personal paths and identifying screenshots. Please omit firmware, dumps and raw USB captures. See [security reporting](SECURITY.md) for issues that could cause an unsafe write.
+For a bug report, include the Bolt version, macOS version, Mac architecture, exact model and mount, firmware version and the step that failed. Redact serial numbers, personal paths and identifying screenshots. Please omit firmware, dumps and raw USB captures. See [security reporting](SECURITY.md) for issues that could cause an unsafe write.

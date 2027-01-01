@@ -33,8 +33,26 @@ final class AppModel: ObservableObject {
     @Published private(set) var deviceRecord: DeviceRecord?
 
     private var connection = UUID()
-    var supportsWrites: Bool {
-        deviceName == "iT32" || deviceName == "iT30ProS"
+    var tier: Support { Support.tier(deviceName) }
+    var supportsWrites: Bool { tier != .unsupported }
+    @Published private(set) var reports = TrialReports()
+    @Published var sendingReport = false
+    @Published var showReport = false
+    @Published var reportError = false
+
+    func sendReport(success: Bool) {
+        guard !sendingReport, !updating, let pending = reports.pending else { return }
+        sendingReport = true
+        reportError = false
+        Task {
+            defer { sendingReport = false }
+            do {
+                try reports.select(success)
+                try await reports.submit()
+                try reports.clear(id: pending.id)
+                showReport = false
+            } catch { reportError = true }
+        }
     }
     var updating: Bool {
         if case .updating = stage { return true }
@@ -260,7 +278,7 @@ final class AppModel: ObservableObject {
             let (files, notes) = await Task.detached(priority: .utility) {
                 let archive = FirmwareArchive()
                 let files = archive.versions(forDeviceID: model).filter {
-                    (try? $0.validateForWrite(to: model)) != nil
+                    (try? $0.validateForWrite(to: model, allowExperimental: true)) != nil
                 }
                 let pdf = archive.changelogPDF(forDeviceID: model)
                 let notes = pdf.map { Changelog.entries(pdf: $0) } ?? []
@@ -342,13 +360,24 @@ final class AppModel: ObservableObject {
 
     func cancelReview() { flow.cancel() }
 
-    func startUpdate(approval: UUID) {
+    func startUpdate(approval: UUID, experimentalConsent: Bool) {
         // Recheck USB topology at confirmation, including a second attached flash.
         poll()
         guard supportsWrites, stage == .ready, !downloading, let device, let identity,
-              let generation = Generations.generation(for: identity.info.match),
+              let generation = Generations.generation(for: identity.info.match) as? G3,
               let firmware = flow.approve(approval) else { return }
 
+        let trial = tier == .experimental
+        if trial {
+            do {
+                try reports.begin(model: deviceName, firmware: firmware, consent: experimentalConsent)
+            } catch {
+                flow.reset()
+                stage = .failed(copyText("Cannot start an experimental install. Submit your pending report or check local storage.",
+                                         "无法开始实验性安装。请先提交待处理报告或检查本地存储。"))
+                return
+            }
+        }
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Writing firmware")
         stage = .updating(block: 0, of: 0)
         Task { @MainActor in
@@ -356,7 +385,7 @@ final class AppModel: ObservableObject {
                 defer { ProcessInfo.processInfo.endActivity(activity) }
                 try await Self.performUpdate(
                     device: device, identity: identity,
-                    generation: generation, firmware: firmware
+                    generation: generation, firmware: firmware, experimental: trial
                 ) { update in
                     Task { @MainActor in
                         guard self.updating else { return }
@@ -383,14 +412,14 @@ final class AppModel: ObservableObject {
 
     nonisolated private static func performUpdate(
         device: HIDDevice, identity: DeviceIdentity,
-        generation: Generation, firmware: FirmwareFile,
+        generation: G3, firmware: FirmwareFile, experimental: Bool,
         progress: @escaping (UpdateProgress) -> Void
     ) async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     try generation.update(device, identity: identity,
-                                          firmware: firmware, progress: progress)
+                                          firmware: firmware, experimental: experimental, progress: progress)
                     cont.resume()
                 } catch {
                     cont.resume(throwing: error)

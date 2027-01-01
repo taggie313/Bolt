@@ -16,13 +16,13 @@ public struct G3: Generation {
     public var matches: [HIDMatch] { [HIDMatch(vendorID: 0x0483, productID: 0x572B)] }
 
     public var knownDevices: [String] {
-        ["V1C","V1F","V1N","V1O","V1P","V1S","V1midN",
+        ["V1C","V1F","V1N","V1O","V1P","V1S","V1midC","V1midN","V1midS","V1midF","V1midO",
          "V100C","V100F","V100N","V100O","V100S",
          "V480C","V480F","V480N","V480O","V480S",
          "V860IIIC","V860IIIF","V860IIIN","V860IIIO","V860IIIS",
          "AD100Pro","AD200Pro","AD200ProII","AD200Pro_A","AD300Pro","AD400Pro",
          "AD600ProII","AD1200Pro","P2400","Lux_Master",
-         "iT32","iT32_Honor_of_Kings","iT30ProC","iT30ProF","iT30ProN","iT30ProO","iT30ProS",
+         "iT32","iT32R","iT30ProL","iT30ProC","iT30ProF","iT30ProN","iT30ProO","iT30ProS",
          "X1RC","X1RN","X1RS","X2TC","X2TF","X2TN","X2TO","X2TP","X2TS",
          "X3C","X3F","X3L","X3N","X3O","X3S",
          "XProIIC","XProIIF","XProIIL","XProIIN","XProIIO","XProIIS","XProP",
@@ -134,10 +134,15 @@ public struct G3: Generation {
                        identity: DeviceIdentity,
                        firmware: FirmwareFile,
                        progress: @escaping (UpdateProgress) -> Void) throws {
+        try update(device, identity: identity, firmware: firmware, experimental: false, progress: progress)
+    }
+
+    public func update(_ device: HIDDevice, identity: DeviceIdentity, firmware: FirmwareFile,
+                       experimental: Bool, progress: @escaping (UpdateProgress) -> Void) throws {
         progress(UpdateProgress(phase: .validating, fraction: nil))
         guard identity.speaksModernProtocol, identity.info.locationID == device.info.locationID,
               identity.info.serialNumber == device.info.serialNumber else { throw UpdateError.noIdentity }
-        try firmware.validateForWrite(to: identity.deviceID)
+        try firmware.validateForWrite(to: identity.deviceID, allowExperimental: experimental)
 
         /// The stock tool gives up after ~5000 timer ticks.
         let ackTimeout: TimeInterval = 5.0

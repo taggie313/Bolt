@@ -29,7 +29,7 @@ struct InstallFlow {
 
     mutating func prepare(_ firmware: FirmwareFile, source: Source, model: String) throws {
         reset()
-        try firmware.validateForWrite(to: model)
+        try firmware.validateForWrite(to: model, allowExperimental: true)
         selection = Selection(firmware: firmware, source: source)
         reopen()
     }
