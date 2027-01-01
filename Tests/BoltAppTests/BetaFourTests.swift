@@ -64,3 +64,21 @@ extension BetaFourTests {
         window.close()
     }
 }
+
+extension BetaFourTests {
+    func testDelayedReportIsScopedToOneTransferAndDoesNotRevealSerial() throws {
+        let id = UUID()
+        var record = DeviceRecord(serialNumber: "DEMO", deviceID: "V480O", firstSeen: Date(), lastSeen: Date(),
+                                  lastFlashedVersion: "V1.03", reportID: id)
+        let report = TrialReport(id: id, model: record.deviceID, version: "V1.03", localDeviceID: record.id)
+        XCTAssertEqual(report.localSerial, "DEMO")
+        XCTAssertFalse(String(decoding: try report.payload, as: UTF8.self).contains("DEMO"))
+        XCTAssertTrue(record.acceptsReport(id))
+        XCTAssertFalse(record.acceptsReport(UUID()))
+        record.confirmedVersion = "V1.02"
+        XCTAssertFalse(record.acceptsReport(id))
+        record.beginTransfer()
+        XCTAssertNil(record.reportID)
+        XCTAssertFalse(record.acceptsReport(id))
+    }
+}

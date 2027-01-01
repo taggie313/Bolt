@@ -63,8 +63,8 @@ struct ContentView: View {
                     Text(L.t(model.stage == .identifying ? "status.identifying" : "device.waiting"))
                         .font(.title2.bold())
                 }
-                Text(copyText("Use a USB data cable. On the flash, open Menu → Device Info → Firmware Upgrade.",
-                              "使用 USB 数据线连接。在闪光灯上打开菜单 → 设备信息 → 固件升级。"))
+                Text(copyText("Check Device Info first. Use a USB data cable and follow Godox’s update-mode instructions for your model.",
+                              "先查看设备信息。使用 USB 数据线并按照神牛说明进入对应型号的升级模式。"))
                     .foregroundStyle(Theme.inkMuted)
                 Label(copyText("Bolt will identify the flash. Only Install writes firmware.",
                                "Bolt 将识别闪光灯。仅点击安装才会写入固件。"), systemImage: "checkmark.shield")
@@ -265,11 +265,15 @@ struct InstallReview: View {
             }
             Text(model.usbID).foregroundStyle(Theme.inkMuted)
             HStack {
-                Text(copyText("Current", "当前")).foregroundStyle(Theme.inkMuted)
+                Text(risk == .unknown ? copyText("Installed", "已安装") : copyText("Last confirmed by you", "您上次确认的版本")).foregroundStyle(Theme.inkMuted)
                 Text(current)
                 Image(systemName: "arrow.right")
                 Text(version).bold().foregroundStyle(Theme.accent)
             }.font(.headline)
+            if risk != .unknown {
+                Text(copyText("Updated elsewhere? Check Device Info and correct the saved version before installing.",
+                              "如在其他地方更新过，请先查看设备信息并更正版本。")).font(.callout)
+            }
             if model.deviceName == "iT32" && version != "V1.17" {
                 Text(copyText("Untested firmware. Only V1.17 was tested on iT32 hardware.", "此固件未经实机测试。iT32 仅测试过 V1.17。"))
                     .foregroundStyle(Theme.accent).bold()
@@ -283,9 +287,7 @@ struct InstallReview: View {
                     DisclosureGroup(copyText("File details", "文件详情")) {
                         Text(selection.firmware.name).font(.callout.monospaced()).textSelection(.enabled)
                     }
-                    Label(model.deviceName != "iT32" || version == "V1.17"
-                          ? copyText("Exact match for the reviewed Godox file.", "与已检查的神牛文件完全一致。")
-                          : copyText("Model, size and checksum match. Use only official files.", "型号、大小及校验和匹配。仅使用官方文件。"),
+                    Label(copyText("Exact match for the reviewed Godox file.", "与已检查的神牛文件完全一致。"),
                           systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good)
                     if let latest = model.catalogEntry?.version, FirmwareVersion(version) < FirmwareVersion(latest) {
                         Text(copyText("Older than the latest release (\(latest)).", "早于最新版本（\(latest)）。"))
@@ -298,6 +300,8 @@ struct InstallReview: View {
                           "安装将立即写入。请保持 USB 连接和 Mac 唤醒。中断可能导致闪光灯无法使用。"))
                 .foregroundStyle(Theme.accent)
             if risk == .unknown {
+                Text(copyText("To check first, cancel, read Device Info and choose Confirm version in Bolt.",
+                              "如需先核实，请取消并查看设备信息，然后在 Bolt 中选择确认版本。")).bold()
                 Toggle(copyText("I don’t know the installed version. I accept that \(version) could be a downgrade.",
                                 "当前版本未知。我接受安装 \(version) 可能导致降级。"), isOn: $downgradeAccepted)
                     .toggleStyle(.checkbox).foregroundStyle(Theme.accent)
@@ -325,7 +329,7 @@ struct InstallReview: View {
             HStack(spacing: 16) {
                 Button(L.t("action.cancel")) { model.cancelReview() }
                     .keyboardShortcut(.cancelAction).buttonStyle(SecondaryButtonStyle())
-                Button(copyText("Install \(version) on \(model.deviceLabel)", "将 \(version) 安装到 \(model.deviceName)")) {
+                Button(copyText("Install \(version) on \(model.deviceLabel)", "将 \(version) 安装到 \(model.deviceLabel)")) {
                     guard enabled else { return }
                     model.startUpdate(approval: selection.id, experimentalConsent: consent, versionConsent: downgradeAccepted)
                 }.buttonStyle(PrimaryButtonStyle(enabled: enabled)).disabled(!enabled)

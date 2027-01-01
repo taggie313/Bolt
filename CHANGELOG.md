@@ -3,8 +3,9 @@
 ## 0.1.0-beta.4
 
 - Request exclusive USB access. Guard against ordinary quit and window close during transfers.
-- Keep the target and current version visible, flag untested iT32 versions and require consent for known or possible downgrades. Pin the exact reviewed iT32 V1.17 file.
+- Keep the target and current version visible, flag untested iT32 versions and require consent for known or possible downgrades. Pin all three reviewed iT32 files.
 - Mark transfers unfinished before writing from the CLI and prevent idle sleep. Require fresh confirmation for units without a serial number.
+- Identify the original flash in delayed reports without uploading serials or overwriting later version corrections.
 - Clarify experimental file rejection and distinguish reporting storage and delivery errors.
 
 ## 0.1.0-beta.3

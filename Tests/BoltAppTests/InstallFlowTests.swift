@@ -5,13 +5,10 @@ import GodoxKit
 
 final class InstallFlowTests: XCTestCase {
     private func file() throws -> FirmwareFile {
-        var bytes = Data(repeating: 0, count: 900 * 1024)
-        bytes.append(contentsOf: Insecure.MD5.hash(data: bytes))
-        let name = Data("iT32_V1.18.bin".utf8)
-        bytes.append(name)
-        bytes.append(contentsOf: [UInt8(name.count), 0])
-        bytes.append(contentsOf: FirmwareFile.magic)
-        return try FirmwareFile(data: bytes)
+        guard let directory = ProcessInfo.processInfo.environment["BOLT_TRIAL_DIR"] else {
+            throw XCTSkip("Provide the reviewed iT32 V1.18 file in BOLT_TRIAL_DIR")
+        }
+        return try FirmwareFile(contentsOf: URL(fileURLWithPath: directory).appendingPathComponent("iT32.bin"))
     }
 
     func testCancelPreservesFileAndRequiresNewApproval() throws {

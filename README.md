@@ -6,7 +6,7 @@ A native macOS firmware updater for Godox flashes. Bolt includes a SwiftUI app, 
 
 | Support | Models and firmware |
 | --- | --- |
-| Verified | iT32 (only V1.17 tested on hardware, other versions require file checks) and iT30Pro S (V1.06 → V1.07 confirmed, V1.07 file only) |
+| Verified | iT32 (exact V1.16, V1.17 and V1.18 files only, V1.17 tested on hardware) and iT30Pro S (V1.06 → V1.07 confirmed, V1.07 file only) |
 | Experimental | iT30Pro C/N/F V1.02, O/L V1.01 · iT32R V1.02 · V480 C/S/F/O V1.03, N V1.04 · V1mid C/S/F/O V1.00, N V1.01 |
 | Unsupported | All other devices. No writes. Use the source-built CLI for standalone G3 catalog browsing and file inspection. |
 
@@ -41,11 +41,11 @@ Expand **What’s changed** to see Godox notes after your confirmed version thro
 
 For a reinstall, use **Review saved** when available. **Other versions** lists compatible saved files and lets you select an extracted local `.bin`. Only use official downloads. The embedded MD5 checks for corruption and cannot establish authenticity.
 
-Bolt cannot read the installed version over USB. A completed transfer stays unconfirmed until you restart and check Device Info. Use **Confirm version** to record what you see or mark a failed restart. Reporting experimental success also confirms the target locally for transfers started in beta 3 or later. Updates performed elsewhere can make that record stale. A catalog listing alone does not establish compatibility.
+Bolt cannot read the installed version over USB. A completed transfer stays unconfirmed until you restart and check Device Info. Use **Confirm version** to record what you see or mark a failed restart. Reporting success confirms the target locally only for a matching beta 4 transfer with a serial number and no subsequent correction. Updates performed elsewhere can make that record stale. A catalog listing alone does not establish compatibility.
 
 ## Command line
 
-The public ZIP contains the app only. Build boltctl from source. The CLI has no review sheet. Writes require --write and an additional --accept-version-risk when the current version is unknown or the target is older. Check the installed version and target yourself before using it. Only V1.17 has been tested on iT32 hardware, and Bolt requires that exact reviewed file for V1.17.
+The public ZIP contains the app only. Build boltctl from source. The CLI has no review sheet. Writes require --write and an additional --accept-version-risk when the installed version is unknown, the target is older, or the iT32 file is untested. Check the installed version and target yourself before using it. Only V1.17 has been tested on iT32 hardware, and every writable version requires its exact reviewed file.
 
 These examples do not write to a flash.
 

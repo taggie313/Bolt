@@ -124,6 +124,7 @@ public enum FirmwareDownloader {
     /// reveal in Finder → unzip → browse. This collapses that into one step.
     public static func fetch(_ url: URL) async throws -> (FirmwareFile, URL, URL?) {
         let (tmp, response) = try await URLSession.shared.download(from: url)
+        defer { try? FileManager.default.removeItem(at: tmp) }
         try checkResponse(response)
         return try unpack(tmp)
     }

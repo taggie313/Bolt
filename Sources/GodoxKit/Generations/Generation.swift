@@ -50,7 +50,7 @@ public enum UpdateError: Error, LocalizedError {
         case .experimentalMismatch(let model, let version):
             return "File rejected. Choose the exact Godox download for \(model) \(version)."
         case .unverifiedIT32Image:
-            return "This file does not match the reviewed Godox iT32 V1.17 download."
+            return "File rejected. Bolt requires an exact reviewed iT32 file (V1.16, V1.17 or V1.18)."
         case .unverifiedSonyImage:
             return "This file does not match the verified Godox iT30Pro S V1.07 download."
         case .invalidImage: return "Unexpected firmware size or missing checksum. Choose an official iT32 image."

@@ -41,7 +41,7 @@ final class AppModel: ObservableObject {
     var supportsWrites: Bool { tier != .unsupported }
     @Published private(set) var reports = TrialReports()
     @Published var sendingReport = false
-    @Published var showReport = false
+    @Published var showReport = false { didSet { if showReport { reportError = nil } } }
     @Published var reportError: String?
 
     func sendReport(success: Bool, reason: FailureReason?) {
@@ -52,12 +52,11 @@ final class AppModel: ObservableObject {
             defer { sendingReport = false }
             do {
                 try reports.select(success, reason: reason)
-                if pending.outcome == nil, let id = pending.localDeviceID {
-                    if success {
-                        confirm(id, version: pending.version)
-                    } else if reason == .restart {
-                        confirm(id, version: nil, failed: true)
-                    }
+                if pending.outcome == nil, let id = pending.localDeviceID, success || reason == .restart,
+                   let updated = DeviceHistory.confirm(id: id, version: success ? pending.version : nil,
+                                                       restartFailed: !success, matchingReport: pending.id) {
+                    if deviceRecord?.id == id { deviceRecord = updated }
+                    previousDevices = DeviceHistory.load().filter { $0.hasSerial }
                 }
             } catch {
                 reportError = copyText("Couldn’t save your result. Check local storage and try again.", "无法保存结果。请检查本地存储后重试。")
@@ -87,7 +86,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    var busy: Bool { updating || showingResult || downloading || flow.review != nil }
+    var busy: Bool { stage == .identifying || updating || showingResult || downloading || flow.review != nil }
 
     private var device: HIDDevice?
     @Published private(set) var previousDevices: [DeviceRecord] = []
@@ -154,6 +153,7 @@ final class AppModel: ObservableObject {
     // MARK: - Lifecycle
 
     func start() {
+        pollTimer?.invalidate()
         poll()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
@@ -466,7 +466,7 @@ final class AppModel: ObservableObject {
                     }
                 }
                 if let identity = self.identity {
-                    self.deviceRecord = DeviceHistory.recordFlash(identity, firmware: firmware)
+                    self.deviceRecord = DeviceHistory.recordFlash(identity, firmware: firmware, reportID: trial ? reports.pending?.id : nil)
                 }
                 stage = .finished
             } catch {

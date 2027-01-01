@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP="build/Bolt.app"
+BETA=4
 CONF="${1:-release}"
 
 echo "==> Building ($CONF, universal)"
@@ -27,10 +28,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key>        <string>Bolt</string>
     <key>CFBundlePackageType</key>       <string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key>           <string>4</string>
+    <key>CFBundleVersion</key>           <string>$BETA</string>
     <key>LSMinimumSystemVersion</key>    <string>13.0</string>
     <key>NSHighResolutionCapable</key>   <true/>
-    <key>NSHumanReadableCopyright</key>  <string>Not affiliated with Godox.</string>
+    <key>NSHumanReadableCopyright</key>  <string>Beta $BETA · Not affiliated with Godox.</string>
 </dict>
 </plist>
 PLIST

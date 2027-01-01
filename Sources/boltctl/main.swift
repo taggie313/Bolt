@@ -13,7 +13,7 @@ USAGE
   boltctl catalog [device]       Fetch Godox's live firmware index
   boltctl generations            Show update generations and their coverage
   boltctl flash <file.bin> --write [--accept-version-risk]
-                                 Explicit consent for unknown versions or downgrades
+                                 Consent for unknown versions, downgrades or untested files
   boltctl history                Devices Bolt has seen, and what it last wrote
   boltctl sweep [--quiet]        Check Godox for firmware newer than the version
                                  confirmed for each known device
@@ -170,7 +170,10 @@ case "catalog":
     }
 
 case "flash":
-    guard args.count > 1 else { fail("usage: boltctl flash <file.bin> --write") }
+    let paths = args.dropFirst().filter { $0 != "--write" && $0 != "--accept-version-risk" }
+    guard paths.count == 1, let filePath = paths.first, !filePath.hasPrefix("--") else {
+        fail("usage: boltctl flash <file.bin> --write [--accept-version-risk]")
+    }
     guard args.contains("--write") else {
         fail("""
         refusing to write without --write.
@@ -180,7 +183,7 @@ case "flash":
           Re-run with --write once you are sure.
         """)
     }
-    let fwFlash = try FirmwareFile(contentsOf: URL(fileURLWithPath: args[1]))
+    let fwFlash = try FirmwareFile(contentsOf: URL(fileURLWithPath: filePath))
     let (devF, genF) = try openDevice()
     defer { devF.close() }
     let idF = try genF.identify(devF)
@@ -189,12 +192,13 @@ case "flash":
         fail("this firmware is for \(fwFlash.deviceID), but the connected unit is \(idF.deviceID).")
     }
     let record = DeviceHistory.recordSeen(idF)
-    if idF.deviceID == "iT32", fwFlash.version != "V1.17" {
-        print("Untested firmware. Only V1.17 has been tested on iT32 hardware.")
-    }
-    let risk = record.knownVersion.map { FirmwareVersion(fwFlash.version) < $0 } ?? true
-    if risk && !args.contains("--accept-version-risk") {
-        fail("Current version \(record.confirmedVersion ?? "unknown") → \(fwFlash.version) on \(idF.deviceID). This could downgrade the flash. Check Device Info and add --accept-version-risk to proceed.")
+    let untested = idF.deviceID == "iT32" && fwFlash.version != "V1.17"
+    if untested { print("Untested firmware. Only V1.17 has been tested on iT32 hardware.") }
+    let risk = record.knownVersion.map { !$0.isParsable || FirmwareVersion(fwFlash.version) < $0 } ?? true
+    if (risk || untested) && !args.contains("--accept-version-risk") {
+        let baseline = record.transferUnfinished == true ? "interrupted transfer" :
+            record.restartFailed == true ? "restart failed" : (record.confirmedVersion ?? "unknown")
+        fail("Last confirmation: \(baseline) → \(fwFlash.version) on \(idF.deviceID). Possible downgrade or untested firmware. Check Device Info and add --accept-version-risk to proceed.")
     }
     guard DeviceHistory.confirm(id: record.id, version: nil, startingTransfer: true) != nil else {
         fail("Could not save device history. Nothing was written.")
@@ -312,6 +316,9 @@ case "changelog":
     guard args.count > 1 else { fail("usage: boltctl changelog <device> [--since Vx.y]") }
     let device = args[1]
     let since = args.firstIndex(of: "--since").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+    if args.contains("--since"), since.flatMap(DeviceRecord.normalize) == nil {
+        fail("Supply a version such as --since V1.17")
+    }
     let archive = FirmwareArchive()
     guard let pdf = archive.changelogPDF(forDeviceID: device) else {
         fail("no changelog PDF archived for \(device). It is cached when you download firmware.")
@@ -322,7 +329,7 @@ case "changelog":
         let floor = FirmwareVersion(since)
         entries = entries.filter { $0.version > floor }
         if entries.isEmpty {
-            print("Nothing newer than \(since) — up to date."); exit(0)
+            print("Nothing newer than \(since) in archived notes."); exit(0)
         }
         print("Changelog for \(device) since \(since):\n")
     } else {

@@ -21,6 +21,11 @@ struct ReportView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(copyText("Report experimental result", "报告实验结果")).font(.title2.bold())
             Text("\(AppModel.label(for: report.model)) · \(report.version)").bold()
+            if let serial = report.localSerial {
+                Text(copyText("USB serial · \(serial) (local only)", "USB 序列号 · \(serial)（仅本机）"))
+            } else {
+                Text(copyText("No serial saved. Check that this is the original flash.", "未保存序列号。请确认这是原来的闪光灯。"))
+            }
             Text(copyText("Check Device Info after restart. Only report success if the flash works and shows the target version.",
                           "重启后检查设备信息。仅在闪光灯正常工作并显示目标版本时报告成功。"))
             Picker(copyText("Outcome", "结果"), selection: $success) {

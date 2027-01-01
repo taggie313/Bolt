@@ -25,6 +25,12 @@ struct TrialReport: Codable {
     var reason: FailureReason?
     var localDeviceID: String?
 
+    var localSerial: String? {
+        let prefix = model + "#"
+        guard let localDeviceID, localDeviceID.hasPrefix(prefix), localDeviceID.count > prefix.count else { return nil }
+        return String(localDeviceID.dropFirst(prefix.count))
+    }
+
     // Explicit allowlist. Never upload the local record key (it contains the USB serial).
     var payload: Data {
         get throws {

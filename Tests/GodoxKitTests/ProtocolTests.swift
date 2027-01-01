@@ -263,7 +263,19 @@ final class FirmwareFileTests: XCTestCase {
         if let image = ProcessInfo.processInfo.environment["BOLT_IT32_IMAGE"] {
             try FirmwareFile(contentsOf: URL(fileURLWithPath: image)).validateForWrite(to: "iT32")
         }
-        try check("iT32_V1.18.bin")
+        for version in ["V1.16", "V1.18", "V1.19"] {
+            XCTAssertThrowsError(try check("iT32_\(version).bin"))
+        }
+        XCTAssertFalse(Support.eligible("iT32", version: "V1.19"))
+        if let path = ProcessInfo.processInfo.environment["BOLT_IT32_IMAGE"] {
+            let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
+            for version in Support.it32Images.keys {
+                let url = dir.appendingPathComponent("iT32_\(version).bin")
+                if FileManager.default.fileExists(atPath: url.path) {
+                    try FirmwareFile(contentsOf: url).validateForWrite(to: "iT32")
+                }
+            }
+        }
         for name in ["iT32R_V1.18.bin", "iT32_Unknown_Model_V1.18.bin",
                      "iT32_V1.18_special.bin", "iT32_V1.18.bin\n", "iT32_Vx.bin"] {
             XCTAssertThrowsError(try check(name))

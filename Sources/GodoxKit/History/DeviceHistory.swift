@@ -13,7 +13,15 @@ public struct DeviceRecord: Codable, Sendable, Identifiable {
 
     public var hasSerial: Bool { !serialNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    // A delayed result can confirm only this exact transfer. Manual edits revoke it.
+    public internal(set) var reportID: UUID?
+
+    func acceptsReport(_ id: UUID) -> Bool {
+        hasSerial && reportID == id && confirmedVersion == nil && transferUnfinished != true && restartFailed != true
+    }
+
     public mutating func beginTransfer() {
+        reportID = nil
         confirmedVersion = nil
         restartFailed = false
         transferUnfinished = true
@@ -72,10 +80,12 @@ public enum DeviceHistory {
     }
 
     @discardableResult
-    public static func confirm(id: String, version: String?, restartFailed: Bool = false, startingTransfer: Bool = false) -> DeviceRecord? {
+    public static func confirm(id: String, version: String?, restartFailed: Bool = false, startingTransfer: Bool = false, matchingReport: UUID? = nil) -> DeviceRecord? {
         lock.lock(); defer { lock.unlock() }
         var records = loadUnlocked()
         guard let index = records.firstIndex(where: { $0.id == id }) else { return nil }
+        if let matchingReport, !records[index].acceptsReport(matchingReport) { return nil }
+        records[index].reportID = nil
         let normalized = version.flatMap(DeviceRecord.normalize)
         guard version == nil || (normalized != nil && !restartFailed) else { return nil }
         records[index].confirmedVersion = normalized
@@ -118,7 +128,7 @@ public enum DeviceHistory {
 
     @discardableResult
     public static func recordFlash(_ identity: DeviceIdentity,
-                                   firmware: FirmwareFile,
+                                   firmware: FirmwareFile, reportID: UUID? = nil,
                                    at date: Date = Date()) -> DeviceRecord {
         lock.lock(); defer { lock.unlock() }
         var records = loadUnlocked()
@@ -127,6 +137,7 @@ public enum DeviceHistory {
             records[i].confirmedVersion = nil
             records[i].restartFailed = nil
             records[i].transferUnfinished = nil
+            records[i].reportID = reportID
             records[i].lastFlashedVersion = firmware.version
             records[i].lastFlashedAt = date
             saveUnlocked(records)

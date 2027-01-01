@@ -169,8 +169,7 @@ public struct FirmwareFile: Sendable {
         guard matches(deviceID: model),
               name.range(of: #"^iT32_V[0-9]+(?:\.[0-9]+)+(?:_神牛)?\.bin\z"#, options: .regularExpression) != nil
         else { throw UpdateError.deviceMismatch(expected: name, got: model) }
-        if FirmwareVersion(version) == FirmwareVersion("V1.17"),
-           containerSHA256 != "3d358b8f83f4a63913e159293ece74476895073d04d7949a26621e233c1fe844" {
+        guard Support.it32Images[version] == containerSHA256 else {
             throw UpdateError.unverifiedIT32Image
         }
         guard payload.count == 900 * 1024 + 16 else {

@@ -8,8 +8,15 @@ public enum Support: String, Sendable {
         return trials[model] == nil ? .unsupported : .experimental
     }
 
+    // Exact reviewed containers. Only V1.17 has also been tested on a flash.
+    static let it32Images = [
+        "V1.16": "e7d774260c764062971432ba7958975de9a49c4385f205a7f75ae8699cdae7dc",
+        "V1.17": "3d358b8f83f4a63913e159293ece74476895073d04d7949a26621e233c1fe844",
+        "V1.18": "34667d1b2b9dabad7b368cd8c711ad56520b327eddf34e76273cef9985705dc2"
+    ]
+
     public static func eligible(_ model: String, version: String) -> Bool {
-        if model == "iT32" { return DeviceRecord.normalize(version) == version }
+        if model == "iT32" { return it32Images[version] != nil }
         if model == "iT30ProS" { return version == "V1.07" }
         return trials[model]?.version == version
     }

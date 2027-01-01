@@ -76,15 +76,32 @@ final class UpdaterLease {
 public final class HIDDevice: @unchecked Sendable {
     public let info: HIDDeviceInfo
 
-    private var lease: UpdaterLease?
-    private let device: IOHIDDevice
-    /// Retained for the life of the connection: releasing the manager closes
-    /// every device it opened, so this must outlive `device`.
-    private let manager: IOHIDManager
-    private let lock = NSCondition()
-    private var queue: [Frame] = []
+    // The pump owns its callback state, never the public handle. Dropping the
+    // last handle therefore still runs deinit and synchronously stops the pump.
+    private final class Reader: @unchecked Sendable {
+        let device: IOHIDDevice
+        let manager: IOHIDManager
+        let lock = NSCondition()
+        var queue: [Frame] = []
+        var lease: UpdaterLease?
+        var runLoop: CFRunLoop?
+
+        init(device: IOHIDDevice, manager: IOHIDManager, lease: UpdaterLease) {
+            self.device = device
+            self.manager = manager
+            self.lease = lease
+        }
+
+        func enqueue(_ frame: Frame) {
+            lock.lock()
+            queue.append(frame)
+            lock.signal()
+            lock.unlock()
+        }
+    }
+
+    private let reader: Reader
     private var thread: Thread?
-    private var runLoop: CFRunLoop?
     private var closed = false
 
     /// The stock updater sends the *identify* command twice, but every update
@@ -94,9 +111,7 @@ public final class HIDDevice: @unchecked Sendable {
     public var duplicateWrites = false
 
     private init(device: IOHIDDevice, manager: IOHIDManager, info: HIDDeviceInfo, lease: UpdaterLease) {
-        self.lease = lease
-        self.device = device
-        self.manager = manager
+        reader = Reader(device: device, manager: manager, lease: lease)
         self.info = info
     }
 
@@ -167,38 +182,37 @@ public final class HIDDevice: @unchecked Sendable {
 
     private func startReading() {
         let ready = DispatchSemaphore(value: 0)
-        let t = Thread { [weak self] in
-            guard let self else { return }
-            self.lock.lock()
-            self.runLoop = CFRunLoopGetCurrent()
-            self.lock.unlock()
+        let t = Thread { [reader] in
+            reader.lock.lock()
+            reader.runLoop = CFRunLoopGetCurrent()
+            reader.lock.unlock()
 
-            let ctx = Unmanaged.passUnretained(self).toOpaque()
+            let ctx = Unmanaged.passUnretained(reader).toOpaque()
             // Keep HID's borrowed buffer alive until the device is unscheduled.
             var input = [UInt8](repeating: 0, count: Frame.size)
             input.withUnsafeMutableBufferPointer { buf in
                 IOHIDDeviceRegisterInputReportCallback(
-                    self.device, buf.baseAddress!, buf.count,
+                    reader.device, buf.baseAddress!, buf.count,
                     { context, result, _, _, reportID, report, length in
                         guard let context, result == kIOReturnSuccess, reportID == 0,
                               length == Frame.size else { return }
-                        let me = Unmanaged<HIDDevice>.fromOpaque(context).takeUnretainedValue()
+                        let me = Unmanaged<Reader>.fromOpaque(context).takeUnretainedValue()
                         me.enqueue(Frame(raw: Array(UnsafeBufferPointer(start: report, count: length))))
                     }, ctx)
                 let loop = CFRunLoopGetCurrent()!
-                IOHIDDeviceScheduleWithRunLoop(self.device, loop, CFRunLoopMode.defaultMode.rawValue)
+                IOHIDDeviceScheduleWithRunLoop(reader.device, loop, CFRunLoopMode.defaultMode.rawValue)
                 ready.signal()
                 while !Thread.current.isCancelled {
                     CFRunLoopRunInMode(.defaultMode, 0.25, true)
                 }
-                IOHIDDeviceUnscheduleFromRunLoop(self.device, loop, CFRunLoopMode.defaultMode.rawValue)
-                IOHIDDeviceClose(self.device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
-                IOHIDManagerClose(self.manager, 0)
-                self.lock.lock()
-                self.runLoop = nil
-                self.lease = nil
-                self.lock.broadcast()
-                self.lock.unlock()
+                IOHIDDeviceUnscheduleFromRunLoop(reader.device, loop, CFRunLoopMode.defaultMode.rawValue)
+                IOHIDDeviceClose(reader.device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
+                IOHIDManagerClose(reader.manager, 0)
+                reader.lock.lock()
+                reader.runLoop = nil
+                reader.lease = nil
+                reader.lock.broadcast()
+                reader.lock.unlock()
             }
         }
         t.name = "GodoxKit.HIDDevice"
@@ -206,13 +220,6 @@ public final class HIDDevice: @unchecked Sendable {
         thread = t
         t.start()
         ready.wait()
-    }
-
-    private func enqueue(_ frame: Frame) {
-        lock.lock()
-        queue.append(frame)
-        lock.signal()
-        lock.unlock()
     }
 
     // MARK: - I/O
@@ -224,7 +231,7 @@ public final class HIDDevice: @unchecked Sendable {
         let bytes = frame.bytes
         for _ in 0..<(twice ? 2 : 1) {
             // Report ID 0 — this descriptor declares no report IDs.
-            let r = IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, 0, bytes, bytes.count)
+            let r = IOHIDDeviceSetReport(reader.device, kIOHIDReportTypeOutput, 0, bytes, bytes.count)
             guard r == kIOReturnSuccess else { throw HIDError.writeFailed(r) }
         }
     }
@@ -237,12 +244,14 @@ public final class HIDDevice: @unchecked Sendable {
     /// Pops the next received frame, waiting up to `timeout` seconds.
     public func read(timeout: TimeInterval) throws -> Frame {
         let deadline = Date().addingTimeInterval(timeout)
+        let lock = reader.lock
         lock.lock()
         defer { lock.unlock() }
-        while queue.isEmpty {
+        while reader.queue.isEmpty {
+            if closed { throw HIDError.notFound }
             if !lock.wait(until: deadline) { throw HIDError.timedOut }
         }
-        return queue.removeFirst()
+        return reader.queue.removeFirst()
     }
 
     /// Waits for the next frame carrying `command`, discarding others.
@@ -257,19 +266,21 @@ public final class HIDDevice: @unchecked Sendable {
     }
 
     public func drain() {
-        lock.lock(); queue.removeAll(); lock.unlock()
+        let lock = reader.lock
+        lock.lock(); reader.queue.removeAll(); lock.unlock()
     }
 
     public func close() {
+        let lock = reader.lock
         lock.lock(); defer { lock.unlock() }
         if !closed {
             closed = true
             thread?.cancel()
-            if let rl = runLoop { CFRunLoopStop(rl) }
+            if let rl = reader.runLoop { CFRunLoopStop(rl) }
         }
         // Rescan may reopen immediately. Wait until both the HID seize and file lock are gone.
         guard Thread.current !== thread else { return }
-        while lease != nil { lock.wait() }
+        while reader.lease != nil { lock.wait() }
     }
 
     deinit { close() }
