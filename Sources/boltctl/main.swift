@@ -2,7 +2,7 @@ import Foundation
 import GodoxKit
 
 let usage = """
-boltctl — Godox firmware tooling, native on Apple Silicon
+boltctl — Godox firmware tooling, native on Apple silicon and Intel
 
 USAGE
   boltctl detect                 List connected Godox devices
@@ -14,8 +14,8 @@ USAGE
   boltctl generations            Show update generations and their coverage
   boltctl flash <file.bin> --write   Write firmware to the connected device
   boltctl history                Devices Bolt has seen, and what it last wrote
-  boltctl sweep [--quiet]        Check Godox for firmware newer than what Bolt
-                                 last wrote to each known device
+  boltctl sweep [--quiet]        Check Godox for firmware newer than the version
+                                 confirmed for each known device
   boltctl archive                List firmware in the local archive
   boltctl fingerprint <dump.bin> Identify which version a SWD flash dump contains
   boltctl changelog <device> [--since Vx.y]
@@ -187,6 +187,12 @@ case "flash":
     guard fwFlash.matches(deviceID: idF.deviceID) else {
         fail("this firmware is for \(fwFlash.deviceID), but the connected unit is \(idF.deviceID).")
     }
+    let record = DeviceHistory.recordSeen(idF)
+    guard DeviceHistory.confirm(id: record.id, version: nil, startingTransfer: true) != nil else {
+        fail("Could not save device history. Nothing was written.")
+    }
+    let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Writing firmware")
+    defer { ProcessInfo.processInfo.endActivity(activity) }
     print("Writing \(fwFlash.name) to \(idF.deviceID) — do not unplug.")
     var lastPct = -1
     try genF.update(devF, identity: idF, firmware: fwFlash) { p in
@@ -215,6 +221,9 @@ case "history":
             "\(v) on \(r.lastFlashedAt.map(stamp.string(from:)) ?? "?")"
         } ?? "never flashed by Bolt"
         print("\(r.deviceID.padding(toLength: 20, withPad: " ", startingAt: 0)) serial \(r.serialNumber)")
+        print("  confirmed       \(r.confirmedVersion ?? "unknown")")
+        if r.restartFailed == true { print("  restart failed") }
+        if r.transferUnfinished == true { print("  transfer interrupted") }
         print("  last written    \(flashed)")
         print("  last seen       \(stamp.string(from: r.lastSeen))")
     }
@@ -326,7 +335,7 @@ case "changelog":
 
 case "generations":
     for g in Generations.all {
-        let status = g.matches.isEmpty ? "not yet implemented" : "standard iT32 and iT30Pro S V1.07 writes"
+        let status = g.matches.isEmpty ? "not yet implemented" : "iT32 and iT30Pro S V1.07 writes · experimental models require the app"
         print("""
         \(g.name)  [\(status)]
           \(g.summary)

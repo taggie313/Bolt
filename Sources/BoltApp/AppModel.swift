@@ -27,6 +27,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var saved: [FirmwareFile] = []
     @Published var editingVersion: DeviceRecord?
     @Published private(set) var inspection: FirmwareFile?
+    @Published private(set) var archiveRevision = 0
     @Published var showingPlan = false
     private var downloadTask: Task<Void, Never>?
     private var archiveTask: Task<Void, Never>?
@@ -38,12 +39,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var reports = TrialReports()
     @Published var sendingReport = false
     @Published var showReport = false
-    @Published var reportError = false
+    @Published var reportError: String?
 
     func sendReport(success: Bool, reason: FailureReason?) {
         guard !sendingReport, !updating, let pending = reports.pending else { return }
         sendingReport = true
-        reportError = false
+        reportError = nil
         Task {
             defer { sendingReport = false }
             do {
@@ -55,10 +56,21 @@ final class AppModel: ObservableObject {
                         confirm(id, version: nil, failed: true)
                     }
                 }
-                try await reports.submit()
+            } catch {
+                reportError = copyText("Couldn’t save your result. Check local storage and try again.", "无法保存结果。请检查本地存储后重试。")
+                return
+            }
+            do { try await reports.submit() }
+            catch {
+                reportError = copyText("Delivery unconfirmed. Your result is saved. Retry when online.", "尚未确认送达。结果已保存，请联网重试。")
+                return
+            }
+            do {
                 try reports.clear(id: pending.id)
                 showReport = false
-            } catch { reportError = true }
+            } catch {
+                reportError = copyText("Report received. Couldn’t clear the local copy. Check storage and retry.", "报告已收到。无法清除本机副本，请检查存储后重试。")
+            }
         }
     }
     var updating: Bool {
@@ -90,10 +102,15 @@ final class AppModel: ObservableObject {
     var deviceLabel: String { Self.label(for: deviceName) }
 
     static func label(for deviceName: String) -> String {
-        switch deviceName {
-        case "iT30ProS": return copyText("Godox iT30Pro S (Sony)", "神牛 iT30Pro S（索尼版）")
-        default: return "Godox \(deviceName)"
-        }
+        let mounts: [Character: String] = [
+            "S": copyText("Sony", "索尼"), "C": copyText("Canon", "佳能"),
+            "N": copyText("Nikon", "尼康"), "F": copyText("Fujifilm", "富士"),
+            "O": copyText("Olympus / Panasonic", "奥林巴斯 / 松下"), "L": copyText("Leica", "徕卡")
+        ]
+        let family = String(deviceName.dropLast())
+        guard ["iT30Pro", "V480", "V1mid"].contains(family),
+              let suffix = deviceName.last, let mount = mounts[suffix] else { return "Godox \(deviceName)" }
+        return "Godox \(family) \(suffix) (\(mount))"
     }
 
     var usbID: String {
@@ -107,7 +124,7 @@ final class AppModel: ObservableObject {
     func confirm(_ id: String, version: String?, failed: Bool = false) -> Bool {
         guard !updating, let record = DeviceHistory.confirm(id: id, version: version, restartFailed: failed) else { return false }
         if deviceRecord?.id == id { deviceRecord = record }
-        previousDevices = DeviceHistory.load()
+        previousDevices = DeviceHistory.load().filter { $0.hasSerial }
         return true
     }
 
@@ -177,8 +194,9 @@ final class AppModel: ObservableObject {
         let signature = found.map { "\($0.vendorID):\($0.productID):\($0.serialNumber):\($0.locationID)" }
             .joined(separator: ",")
         guard signature != lastSignature else { return }
+        editingVersion = nil
         lastSignature = signature
-        previousDevices = DeviceHistory.load()
+        previousDevices = DeviceHistory.load().filter { $0.hasSerial }
         resetSelection()
         identity = nil
         deviceRecord = nil
@@ -252,7 +270,7 @@ final class AppModel: ObservableObject {
 
     func retryCatalog() {
         guard !loadingCatalog else { return }
-        previousDevices = DeviceHistory.load()
+        previousDevices = DeviceHistory.load().filter { $0.hasSerial }
         loadingCatalog = true
         catalogError = nil
         Task { await loadCatalog() }
@@ -358,6 +376,7 @@ final class AppModel: ObservableObject {
                 if let pdfURL, let pdf = try? Data(contentsOf: pdfURL) {
                     _ = try? archive.storePDF(pdf, forDeviceID: fw.deviceID, version: fw.version)
                 }
+                archiveRevision += 1
                 refreshArchive()
             } catch {
                 if session == connection { stage = .failed(error.localizedDescription) }
@@ -380,9 +399,16 @@ final class AppModel: ObservableObject {
               let firmware = flow.approve(approval) else { return }
 
         let trial = tier == .experimental
+        do {
+            try generation.validate(device, identity: identity, firmware: firmware, experimental: trial)
+        } catch {
+            flow.reset()
+            stage = .failed(error.localizedDescription)
+            return
+        }
         if trial {
             do {
-                try reports.begin(model: deviceName, firmware: firmware, consent: experimentalConsent, localDeviceID: deviceRecord?.id)
+                try reports.begin(model: deviceName, firmware: firmware, consent: experimentalConsent, localDeviceID: deviceRecord?.hasSerial == true ? deviceRecord?.id : nil)
             } catch {
                 flow.reset()
                 stage = .failed(copyText("Cannot start an experimental install. Submit your pending report or check local storage.",

@@ -192,7 +192,9 @@ private struct FirmwarePanel: View {
             ProgressView(copyText("Downloading and checking \(version)…", "正在下载并检查 \(version)…"))
                 .frame(maxWidth: .infinity)
         } else {
-            if let file = model.flow.selection?.firmware {
+            if model.tier == .experimental && model.reports.pending != nil {
+                Text(copyText("Submit the pending report above to unlock experimental installs.", "请先提交上方的待处理报告。")).foregroundStyle(Theme.accent)
+            } else if let file = model.flow.selection?.firmware {
                 Text(copyText("\(file.version) is ready for review. Nothing has been written.",
                               "\(file.version) 已准备好供检查。尚未写入。"))
             } else if savedLatest != nil {
@@ -242,22 +244,41 @@ struct InstallReview: View {
     let selection: InstallFlow.Selection
     @State private var confirmed = false
     @State private var consent = false
+    @State private var downgradeAccepted = false
+    private var downgrade: Bool {
+        guard let current = model.deviceRecord?.knownVersion else { return false }
+        return FirmwareVersion(version) < current
+    }
+    private var current: String {
+        if model.deviceRecord?.restartFailed == true { return copyText("Restart failed · Unknown", "重启失败 · 未知") }
+        if model.deviceRecord?.transferUnfinished == true { return copyText("Interrupted · Unknown", "传输中断 · 未知") }
+        return model.deviceRecord?.confirmedVersion ?? copyText("Unknown · Check Device Info", "未知 · 请查看设备信息")
+    }
     private var enabled: Bool {
-        confirmed && (model.tier == .verified || (model.tier == .experimental && consent && model.reports.pending == nil))
+        confirmed && (!downgrade || downgradeAccepted) && (model.tier == .verified || (model.tier == .experimental && consent && model.reports.pending == nil))
     }
     private var version: String { selection.firmware.version }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(model.deviceLabel).font(.title3.bold())
+                Spacer()
+                TierBadge(tier: model.tier)
+            }
+            Text(model.usbID).foregroundStyle(Theme.inkMuted)
+            HStack {
+                Text(copyText("Current", "当前")).foregroundStyle(Theme.inkMuted)
+                Text(current)
+                Image(systemName: "arrow.right")
+                Text(version).bold().foregroundStyle(Theme.accent)
+            }.font(.headline)
+            if model.deviceName == "iT32" && version != "V1.17" {
+                Text(copyText("Untested firmware. Only V1.17 was tested on iT32 hardware.", "此固件未经实机测试。iT32 仅测试过 V1.17。"))
+                    .foregroundStyle(Theme.accent).bold()
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    TierBadge(tier: model.tier)
-                    Label(copyText("Review before writing", "写入前确认"), systemImage: "bolt.shield")
-                        .foregroundStyle(Theme.accent).font(.headline)
-                    Text(model.deviceLabel).font(.title.bold())
-                    Text(model.usbID).foregroundStyle(Theme.inkMuted)
-                    Divider()
-                    LabeledContent(copyText("Firmware to install", "待安装固件"), value: version).font(.headline)
                     LabeledContent(copyText("Source", "来源"), value: selection.source.label)
                     if let record = model.deviceRecord {
                         Changes(record: record, entry: model.catalogEntry, target: version)
@@ -273,28 +294,26 @@ struct InstallReview: View {
                         Text(copyText("Older than the latest release (\(latest)).", "早于最新版本（\(latest)）。"))
                             .foregroundStyle(Theme.accent).bold()
                     }
-                    if let last = model.deviceRecord?.knownVersion, FirmwareVersion(version) < last {
-                        Text(copyText("Downgrade from \(last). Check Godox’s instructions before continuing.",
-                                      "将从 \(last) 降级。继续前请查看神牛说明。")).foregroundStyle(Theme.bad).bold()
-                    } else if let last = model.deviceRecord?.knownVersion, FirmwareVersion(version) == last {
-                        Text(copyText("You confirmed \(last). Check the version on your flash before continuing.",
-                                      "您已确认 \(last)。继续前请检查闪光灯上的版本。")).bold()
-                    }
-                    Text(copyText("Install starts writing immediately. Keep USB connected and the Mac awake. An interruption can leave the flash unusable.",
-                                  "点击安装将立即写入。请保持 USB 连接和 Mac 唤醒。中断可能导致闪光灯无法使用。"))
-                        .foregroundStyle(Theme.accent)
-                    if model.tier == .experimental {
-                        Text(copyText("Exact file verified. Hardware untested. Recovery is not guaranteed.",
-                                      "文件已核对，硬件尚未测试。无法保证恢复。")).bold().foregroundStyle(Theme.accent)
-                        if model.reports.pending != nil {
-                            Text(copyText("Cancel and report the previous result first.", "请取消并先报告上次结果。"))
-                        } else {
-                            Toggle(copyText("I accept the risk and will report success or failure to Bolt before another experimental install. Only model, version, result, failure category and a random ID are sent.",
-                                            "我接受风险并同意在下一次实验性安装前报告成功或失败。仅发送型号、版本、结果、失败类别及随机编号。"), isOn: $consent)
-                                .toggleStyle(.checkbox)
-                        }
-                    }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(3)
+            }
+            Divider()
+            Text(copyText("Install writes immediately. Keep USB connected and your Mac awake. An interruption can leave the flash unusable.",
+                          "安装将立即写入。请保持 USB 连接和 Mac 唤醒。中断可能导致闪光灯无法使用。"))
+                .foregroundStyle(Theme.accent)
+            if downgrade {
+                Toggle(copyText("I understand this downgrades my flash from \(current) to \(version).",
+                                "我了解此操作会从 \(current) 降级至 \(version)。"), isOn: $downgradeAccepted)
+                    .toggleStyle(.checkbox).foregroundStyle(Theme.bad)
+            }
+            if model.tier == .experimental {
+                if model.reports.pending != nil {
+                    Text(copyText("Cancel and report the previous result first.", "请取消并先报告上次结果。"))
+                } else {
+                    Text(copyText("Hardware untested. Recovery is not guaranteed.", "硬件尚未测试，无法保证恢复。")).bold().foregroundStyle(Theme.accent)
+                    Toggle(copyText("I accept the risk and will report success or failure before another experimental install. Bolt sends the model, version, result, failure category and a random ID.",
+                                    "我接受风险并同意在下一次实验性安装前报告成功或失败。仅发送型号、版本、结果、失败类别及随机编号。"), isOn: $consent)
+                        .toggleStyle(.checkbox)
+                }
             }
             Toggle(isOn: $confirmed) {
                 Text(model.deviceName == "iT32"
@@ -305,13 +324,13 @@ struct InstallReview: View {
             HStack(spacing: 16) {
                 Button(L.t("action.cancel")) { model.cancelReview() }
                     .keyboardShortcut(.cancelAction).buttonStyle(SecondaryButtonStyle())
-                Button(copyText("Install \(version) on \(model.deviceLabel)", "将 \(version) 安装到 \(model.deviceName)")) {
+                Button(copyText("Install \(version) on \(model.deviceName)", "将 \(version) 安装到 \(model.deviceName)")) {
                     guard enabled else { return }
                     model.startUpdate(approval: selection.id, experimentalConsent: consent)
                 }.buttonStyle(PrimaryButtonStyle(enabled: enabled)).disabled(!enabled)
             }
         }
-        .padding(22).frame(width: 520, height: 510)
+        .padding(22).frame(width: 550, height: 570)
         .background(Theme.background).preferredColorScheme(.dark)
     }
 }

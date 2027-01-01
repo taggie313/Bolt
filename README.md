@@ -6,11 +6,11 @@ A native macOS firmware updater for Godox flashes. Bolt includes a SwiftUI app, 
 
 | Support | Models and firmware |
 | --- | --- |
-| Verified | iT32 (V1.17 confirmed) and iT30Pro S (V1.06 → V1.07 confirmed, V1.07 file only) |
+| Verified | iT32 (only V1.17 tested on hardware, other versions require file checks) and iT30Pro S (V1.06 → V1.07 confirmed, V1.07 file only) |
 | Experimental | iT30Pro C/N/F V1.02, O/L V1.01 · iT32R V1.02 · V480 C/S/F/O V1.03, N V1.04 · V1mid C/S/F/O V1.00, N V1.01 |
 | Unsupported | All other devices. No writes. G3 catalog browsing and file inspection remain available. |
 
-Experimental installs require the exact reviewed Godox file and explicit agreement in the Mac app. These models have not been tested on hardware. After transfer, restart and verify operation and version before reporting success. Use **Report result** for success or failure. Bolt sends the model, target version, outcome, failure category if applicable and a random report ID to bolt.elusive.net. Reports expire after 180 days. A pending report survives relaunch and blocks further experimental installs on this Mac until acknowledged. Verified installs remain available.
+Experimental installs require the exact reviewed Godox file and explicit agreement in the Mac app. These models have not been tested on hardware. After transfer, restart and verify operation and version before reporting success. Use **Report result** for success or failure. Bolt sends the model, target version, outcome, failure category if applicable and a random report ID to bolt.elusive.net. Reports expire after 180 days. A pending report survives relaunch and blocks further experimental installs on this Mac until acknowledged. Verified installs remain available. If delivery keeps failing, retain the pending report and open a GitHub issue with your Bolt version and model. Omit serial numbers.
 
 Bolt is an independent project with no affiliation with Godox. Firmware and instruction PDFs are available from [Godox](https://www.godox.com/) and are excluded from this repository.
 
@@ -28,7 +28,7 @@ The build creates a locally signed universal app. You can copy it to Application
 
 ## Check your flashes without connecting them
 
-Choose **Confirm version** on a connected flash or in **Previously connected**, then enter the version shown in Device Info. Bolt uses your confirmation for comparisons, including when the flash is disconnected. Older transfers start unconfirmed. Use **Edit** if you update with another tool.
+Units without a USB serial require fresh confirmation on every connection and are omitted from offline comparisons. Choose **Confirm version** on a connected flash or in **Previously connected**, then enter the version shown in Device Info. Bolt uses your confirmation for comparisons, including when the flash is disconnected. Older transfers start unconfirmed. Use **Edit** if you update with another tool.
 
 Expand **What’s changed** to see Godox notes after your confirmed version through the selected target. **Show full history** includes other available versions. Bolt combines the catalog with locally saved instructions, so missing PDFs or incomplete tables can leave gaps. A newer catalog release may be ineligible for installation. The model, version and actual file must all pass review.
 

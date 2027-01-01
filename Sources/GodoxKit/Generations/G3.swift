@@ -47,6 +47,12 @@ public struct G3: Generation {
     }
 
     // MARK: - Update
+    public func validate(_ device: HIDDevice, identity: DeviceIdentity, firmware: FirmwareFile, experimental: Bool) throws {
+        guard identity.speaksModernProtocol, identity.info.locationID == device.info.locationID,
+              identity.info.serialNumber == device.info.serialNumber else { throw UpdateError.noIdentity }
+        try firmware.validateForWrite(to: identity.deviceID, allowExperimental: experimental)
+    }
+
 
     /// Frames the update would send, in order. `perform` writes them; a dry run
     /// returns them for inspection without touching the device.
@@ -140,9 +146,7 @@ public struct G3: Generation {
     public func update(_ device: HIDDevice, identity: DeviceIdentity, firmware: FirmwareFile,
                        experimental: Bool, progress: @escaping (UpdateProgress) -> Void) throws {
         progress(UpdateProgress(phase: .validating, fraction: nil))
-        guard identity.speaksModernProtocol, identity.info.locationID == device.info.locationID,
-              identity.info.serialNumber == device.info.serialNumber else { throw UpdateError.noIdentity }
-        try firmware.validateForWrite(to: identity.deviceID, allowExperimental: experimental)
+        try validate(device, identity: identity, firmware: firmware, experimental: experimental)
 
         /// The stock tool gives up after ~5000 timer ticks.
         let ackTimeout: TimeInterval = 5.0

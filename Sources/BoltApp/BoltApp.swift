@@ -1,18 +1,33 @@
 import SwiftUI
 import GodoxKit
 
+@MainActor
+final class TerminationGuard: NSObject, NSApplicationDelegate {
+    weak var model: AppModel?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        model?.updating == true ? .terminateCancel : .terminateNow
+    }
+}
+
 @main
 struct BoltApp: App {
+    @NSApplicationDelegateAdaptor(TerminationGuard.self) private var delegate
+    @State private var guardedWindow: NSWindow?
     @StateObject private var model = AppModel()
 
     var body: some Scene {
         Window(L.t("app.name"), id: "main") {
             ContentView()
                 .environmentObject(model)
-                .onAppear { model.start() }
+                .onAppear { delegate.model = model; model.start() }
                 .onChange(of: model.updating) { active in
-                    for window in NSApp.windows {
-                        window.standardWindowButton(.closeButton)?.isEnabled = !active
+                    if active {
+                        guardedWindow = NSApp.mainWindow?.sheetParent ?? NSApp.mainWindow
+                        guardedWindow?.styleMask.remove(.closable)
+                    } else {
+                        guardedWindow?.styleMask.insert(.closable)
+                        guardedWindow = nil
                     }
                 }
                 .onDisappear { model.stop() }

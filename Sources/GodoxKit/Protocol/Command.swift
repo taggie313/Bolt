@@ -3,8 +3,7 @@ import Foundation
 /// Godox IAP command bytes.
 ///
 /// Recovered from `MainTask::UpdateProcess_V1` in the stock G3 updater and
-/// then **confirmed against a live capture** of that updater flashing an iT32
-/// (see `Tools/trace_stock.py`).
+/// then **confirmed against a live capture** of that updater flashing an iT32.
 public enum Command: UInt8, Sendable {
     /// Host → device: report your model identifier.
     case readDeviceID = 0xA0

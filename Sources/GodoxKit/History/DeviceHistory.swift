@@ -11,6 +11,14 @@ public struct DeviceRecord: Codable, Sendable, Identifiable {
 
     public var id: String { "\(deviceID)#\(serialNumber)" }
 
+    public var hasSerial: Bool { !serialNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    public mutating func beginTransfer() {
+        confirmedVersion = nil
+        restartFailed = false
+        transferUnfinished = true
+    }
+
     public var confirmedVersion: String?
     public var restartFailed: Bool?
     public var transferUnfinished: Bool?
@@ -72,7 +80,8 @@ public enum DeviceHistory {
         guard version == nil || (normalized != nil && !restartFailed) else { return nil }
         records[index].confirmedVersion = normalized
         records[index].restartFailed = restartFailed
-        records[index].transferUnfinished = startingTransfer
+        records[index].transferUnfinished = false
+        if startingTransfer { records[index].beginTransfer() }
         return saveUnlocked(records) ? records[index] : nil
     }
 
@@ -86,6 +95,13 @@ public enum DeviceHistory {
         lock.lock(); defer { lock.unlock() }
         var records = loadUnlocked()
         if let i = records.firstIndex(where: { matches($0, identity) }) {
+            if !records[i].hasSerial {
+                records[i].confirmedVersion = nil
+                records[i].lastFlashedVersion = nil
+                records[i].lastFlashedAt = nil
+                records[i].transferUnfinished = nil
+                records[i].restartFailed = nil
+            }
             records[i].lastSeen = date
             saveUnlocked(records)
             return records[i]

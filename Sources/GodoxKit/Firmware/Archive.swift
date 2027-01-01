@@ -93,7 +93,7 @@ public struct FirmwareArchive {
 /// need to trust anything the device says about itself. USB alone cannot read
 /// the flash back, so this is the SWD path's payoff.
 public enum FirmwareFingerprint {
-    /// The iT32/F405-class application base, from PROTOCOL.md. A full-flash dump
+    /// The iT32/F405-class application base. A full-flash dump
     /// starts at 0x08000000, so the app sits 0xC000 in; an app-only dump sits at 0.
     public static let appOffsets = [0x0000C000, 0x00000000]
 

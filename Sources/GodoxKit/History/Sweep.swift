@@ -27,7 +27,7 @@ public enum Sweep {
     /// Runs a sweep against a fetched catalog.
     public static func run(catalog: Catalog,
                            records: [DeviceRecord] = DeviceHistory.load()) -> [SweepResult] {
-        records.map { record in
+        records.filter { $0.hasSerial }.map { record in
             guard let entry = catalog.entry(forDeviceID: record.deviceID) else {
                 return SweepResult(record: record, entry: nil,
                                    status: .notInCatalog, downloadURL: nil)

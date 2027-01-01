@@ -63,7 +63,7 @@ struct VersionEditor: View {
                 Spacer()
                 Button(copyText("Later", "稍后")) { model.editingVersion = nil }.keyboardShortcut(.cancelAction)
             }
-        }.padding(24).frame(width: 440)
+        }.padding(24).frame(width: 440).background(Theme.background).preferredColorScheme(.dark)
     }
 }
 
@@ -86,6 +86,7 @@ struct ChangeRow: Identifiable {
 }
 
 struct Changes: View {
+    @EnvironmentObject var model: AppModel
     let record: DeviceRecord
     let entry: CatalogEntry?
     let target: String?
@@ -127,7 +128,7 @@ struct Changes: View {
             Text(compare && !full ? copyText("What’s changed", "更新内容") + " · " + (start?.raw ?? "") + " → " + (target ?? "")
                  : copyText("Release notes", "更新说明"))
         }
-        .task(id: record.deviceID + (expanded ? "+" : "-")) {
+        .task(id: record.deviceID + String(model.archiveRevision) + (expanded ? "+" : "-")) {
             guard expanded else { return }
             let name = record.deviceID
             let result = await Task.detached(priority: .utility) { () -> [ChangeRow] in
@@ -143,7 +144,9 @@ struct Eligibility: View {
     let name: String
     let version: String
     var body: some View {
-        if Support.eligible(name, version: version) {
+        if name == "iT32", version != "V1.17", Support.eligible(name, version: version) {
+            Text(copyText("Eligible for file checks. Only V1.17 has been tested on iT32 hardware.", "可进行文件检查。iT32 仅在实机上测试过 V1.17。")).foregroundStyle(Theme.accent)
+        } else if Support.eligible(name, version: version) {
             Text(copyText("Eligible for review · File checks required", "可供检查 · 需验证文件")).font(.callout)
         } else {
             Text(copyText("\(version) is listed by Godox. Bolt can’t install it.", "神牛已列出 \(version)，Bolt 不支持安装。"))

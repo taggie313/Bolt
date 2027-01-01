@@ -26,6 +26,7 @@ public struct HIDDeviceInfo: Sendable {
 
 public enum HIDError: Error, LocalizedError {
     case managerOpenFailed(IOReturn)
+    case busy
     case ambiguous
     case notFound
     case openFailed(IOReturn)
@@ -36,6 +37,7 @@ public enum HIDError: Error, LocalizedError {
         switch self {
         case .managerOpenFailed(let r):
             return "Could not open the HID manager (IOReturn 0x\(String(format: "%08x", r)))."
+        case .busy: return "The flash is in use. Wait for any update to finish, close other updaters, then rescan USB."
         case .ambiguous: return "Connect only one Godox device and try again."
         case .notFound:
             return "No matching device is connected."
@@ -49,6 +51,24 @@ public enum HIDError: Error, LocalizedError {
     }
 }
 
+/// Serialize Bolt and boltctl sessions even if the HID driver permits another open.
+/// The kernel releases this lock on process exit, including a crash.
+final class UpdaterLease {
+    private let fd: Int32
+
+    init(directory: URL = DeviceHistory.storeURL.deletingLastPathComponent()) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        fd = Darwin.open(directory.appendingPathComponent("updater.lock").path,
+                         O_RDWR | O_CREAT | O_EXLOCK | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else {
+            if errno == EWOULDBLOCK { throw HIDError.busy }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    deinit { Darwin.close(fd) }
+}
+
 /// A connected Godox device, driven over raw USB HID.
 ///
 /// Reports arrive on a private run-loop thread and are queued; `read(timeout:)`
@@ -56,6 +76,7 @@ public enum HIDError: Error, LocalizedError {
 public final class HIDDevice: @unchecked Sendable {
     public let info: HIDDeviceInfo
 
+    private let lease: UpdaterLease
     private let device: IOHIDDevice
     /// Retained for the life of the connection: releasing the manager closes
     /// every device it opened, so this must outlive `device`.
@@ -72,7 +93,8 @@ public final class HIDDevice: @unchecked Sendable {
     /// opted into per write.
     public var duplicateWrites = false
 
-    private init(device: IOHIDDevice, manager: IOHIDManager, info: HIDDeviceInfo) {
+    private init(device: IOHIDDevice, manager: IOHIDManager, info: HIDDeviceInfo, lease: UpdaterLease) {
+        self.lease = lease
         self.device = device
         self.manager = manager
         self.info = info
@@ -81,7 +103,7 @@ public final class HIDDevice: @unchecked Sendable {
     // MARK: - Discovery
 
     private static func makeManager(_ matches: [HIDMatch]) -> IOHIDManager {
-        let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOHIDManagerOptions.independentDevices.rawValue)
         let criteria = matches.map {
             [kIOHIDVendorIDKey: $0.vendorID, kIOHIDProductIDKey: $0.productID] as CFDictionary
         }
@@ -113,32 +135,30 @@ public final class HIDDevice: @unchecked Sendable {
         guard r == kIOReturnSuccess else { throw HIDError.managerOpenFailed(r) }
         defer { IOHIDManagerClose(mgr, IOOptionBits(kIOHIDOptionsTypeNone)) }
         let set = IOHIDManagerCopyDevices(mgr) as? Set<IOHIDDevice> ?? []
-        return set.map(readInfo).sorted { $0.locationID < $1.locationID }
+        return set.map(readInfo).filter { $0.product == "Godox_IAP" }.sorted { $0.locationID < $1.locationID }
     }
 
     /// Require an unambiguous target even if devices changed after discovery.
     public static func open(matching matches: [HIDMatch]) throws -> HIDDevice {
+        let lease = try UpdaterLease()
         let mgr = makeManager(matches)
         let r = IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
         guard r == kIOReturnSuccess else { throw HIDError.managerOpenFailed(r) }
-        let devices = IOHIDManagerCopyDevices(mgr) as? Set<IOHIDDevice> ?? []
+        let devices = (IOHIDManagerCopyDevices(mgr) as? Set<IOHIDDevice> ?? []).filter { readInfo($0).product == "Godox_IAP" }
         guard devices.count == 1, let dev = devices.first else {
             IOHIDManagerClose(mgr, 0)
             throw devices.isEmpty ? HIDError.notFound : HIDError.ambiguous
         }
         let info = readInfo(dev)
-        guard info.product == "Godox_IAP" else {
+        // Discovery never opens the devices. Only seize the single validated updater.
+        let result = IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
+        guard result == kIOReturnSuccess else {
             IOHIDManagerClose(mgr, 0)
-            throw HIDError.notFound
+            if result == kIOReturnExclusiveAccess || result == kIOReturnBusy { throw HIDError.busy }
+            throw HIDError.openFailed(result)
         }
 
-        let or = IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeNone))
-        guard or == kIOReturnSuccess else {
-            IOHIDManagerClose(mgr, 0)
-            throw HIDError.openFailed(or)
-        }
-
-        let handle = HIDDevice(device: dev, manager: mgr, info: readInfo(dev))
+        let handle = HIDDevice(device: dev, manager: mgr, info: info, lease: lease)
         handle.startReading()
         return handle
     }
@@ -170,7 +190,7 @@ public final class HIDDevice: @unchecked Sendable {
                     CFRunLoopRunInMode(.defaultMode, 0.25, true)
                 }
                 IOHIDDeviceUnscheduleFromRunLoop(self.device, loop, CFRunLoopMode.defaultMode.rawValue)
-                IOHIDDeviceClose(self.device, 0)
+                IOHIDDeviceClose(self.device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
                 IOHIDManagerClose(self.manager, 0)
             }
         }

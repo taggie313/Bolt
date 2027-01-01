@@ -10,7 +10,7 @@ struct PreviousFlash: Identifiable {
     static func rows(_ records: [DeviceRecord], catalog: Catalog?) -> [PreviousFlash] {
         let results = catalog.map { Sweep.run(catalog: $0, records: records) } ?? []
         let byID = Dictionary(results.map { ($0.record.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return records.map { PreviousFlash(record: $0, result: byID[$0.id]) }.sorted {
+        return records.filter { $0.hasSerial }.map { PreviousFlash(record: $0, result: byID[$0.id]) }.sorted {
             let a = $0.result?.status == .updateAvailable
             let b = $1.result?.status == .updateAvailable
             if a != b { return a }

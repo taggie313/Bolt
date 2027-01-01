@@ -39,8 +39,8 @@ struct ReportView: View {
             Text(copyText("Bolt sends the model, target version, result, failure category and a random report ID to bolt.elusive.net. No serial number or email. Another experimental install requires a submitted report.",
                           "仅向 bolt.elusive.net 发送型号、目标版本、结果、失败类别及随机报告编号。不含序列号或邮箱。提交后才可进行下一次实验性安装。"))
                 .foregroundStyle(Theme.inkMuted)
-            if model.reportError {
-                Text(copyText("Delivery unconfirmed. Your result is saved. Retry when online.", "尚未确认送达。结果已保存，请联网重试。")).foregroundStyle(Theme.accent)
+            if let message = model.reportError {
+                Text(message).foregroundStyle(Theme.accent)
             }
             HStack {
                 Button(copyText("Later", "稍后")) { model.showReport = false }.keyboardShortcut(.cancelAction)
@@ -54,6 +54,6 @@ struct ReportView: View {
             success = report.outcome.map { $0 == "success" }
             reason = report.reason ?? (success == false ? .other : nil)
         }
-        .padding(24).frame(width: 450)
+        .padding(24).frame(width: 450).background(Theme.background).preferredColorScheme(.dark)
     }
 }

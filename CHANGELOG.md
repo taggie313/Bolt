@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0-beta.4
+
+- Request exclusive USB access. Guard against ordinary quit and window close during transfers.
+- Keep the target and current version visible, flag untested iT32 versions and require explicit downgrade consent in the app.
+- Mark transfers unfinished before writing from the CLI and prevent idle sleep. Require fresh confirmation for units without a serial number.
+- Clarify experimental file rejection and distinguish reporting storage and delivery errors.
+
 ## 0.1.0-beta.3
 
 - Confirm or correct the installed version from Device Info, including for previously connected units. A transfer alone leaves the version unconfirmed.
