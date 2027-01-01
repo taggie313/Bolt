@@ -46,6 +46,7 @@ struct ContentView: View {
         .sheet(item: Binding(get: { model.flow.review }, set: { if $0 == nil { model.cancelReview() } })) {
             InstallReview(selection: $0)
         }
+        .sheet(item: $model.editingVersion) { VersionEditor(record: $0) }
         .sheet(isPresented: $model.showReport) {
             if let report = model.reports.pending { ReportView(report: report) }
         }
@@ -83,13 +84,11 @@ private struct DeviceSummary: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.deviceLabel).font(.title2.bold())
                     Text(model.usbID).foregroundStyle(Theme.inkMuted)
-                    if let last = model.lastWrittenSummary {
+                    if let last = model.lastWrittenSummary, model.deviceRecord?.confirmedVersion != nil {
                         Text(copyText("Last written by Bolt · \(last)", "Bolt 上次写入 · \(last)"))
                             .foregroundStyle(Theme.inkMuted)
                     }
-                    Text(copyText("Installed version unknown over USB. Check Device Info.",
-                                  "请在闪光灯的设备信息中查看当前版本。"))
-                        .foregroundStyle(Theme.inkMuted)
+                    if let record = model.deviceRecord { VersionControl(record: record) }
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 6) {
@@ -147,14 +146,12 @@ private struct FirmwarePanel: View {
                 Text(entry.version).font(.system(size: 30, weight: .bold, design: .rounded))
                 Text(entry.formattedReleaseDate).foregroundStyle(Theme.inkMuted)
             }
+            Eligibility(name: model.deviceName, version: version)
             if model.updateAvailable == false {
-                Text(copyText("No newer release since Bolt’s last transfer.", "暂无比 Bolt 上次写入更新的版本。"))
+                Text(copyText("No newer release since your confirmed version.", "没有比已确认版本更新的固件。"))
             }
-            if !entry.updateNotes.isEmpty {
-                DisclosureGroup(copyText("What’s new in \(version)", "\(version) 更新内容")) {
-                    Text(entry.updateNotes).frame(maxWidth: .infinity, alignment: .leading)
-                        .foregroundStyle(Theme.inkMuted).padding(.top, 6)
-                }
+            if let record = model.deviceRecord {
+                Changes(record: record, entry: entry, target: version).id(record.id + version)
             }
         } else if model.loadingCatalog {
             ProgressView(copyText("Checking Godox for firmware…", "正在查询神牛固件…"))
@@ -169,13 +166,8 @@ private struct FirmwarePanel: View {
     }
 
     @ViewBuilder private var details: some View {
-        if !model.history.isEmpty {
-            DisclosureGroup(copyText("Archived release notes", "存档更新说明")) {
-                ForEach(model.history, id: \.id) { entry in
-                    Text("\(entry.versionRaw) · \(entry.notes)")
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
-                }
-            }
+        if model.catalogEntry == nil, let record = model.deviceRecord {
+            Changes(record: record, entry: nil, target: nil).id(record.id)
         }
         if let info = model.identity?.info {
             DisclosureGroup(copyText("Device details", "设备详情")) {
@@ -186,11 +178,11 @@ private struct FirmwarePanel: View {
     }
 
     private var noNewRelease: Bool {
-        model.updateAvailable == false && model.supportsWrites && model.flow.selection == nil
+        model.updateAvailable == false && model.eligibleLatest && model.flow.selection == nil
     }
 
     private var savedLatest: FirmwareFile? {
-        guard noNewRelease, model.deviceRecord?.lastFlashedVersion == version else { return nil }
+        guard noNewRelease, model.deviceRecord?.confirmedVersion == version else { return nil }
         return model.saved.first { $0.version == version }
 
     }
@@ -209,7 +201,7 @@ private struct FirmwarePanel: View {
             } else if noNewRelease {
                 Text(copyText("Use Other versions to reinstall or choose a file.", "如需重新安装或选择文件，请使用其他版本。"))
                     .foregroundStyle(Theme.inkMuted)
-            } else if model.supportsWrites && model.catalogEntry != nil {
+            } else if model.eligibleLatest {
                 Text(copyText("Downloading won’t change your flash. You’ll review the file before installing.",
                               "下载不会更改闪光灯。安装前可检查文件。"))
                     .foregroundStyle(Theme.inkMuted)
@@ -221,7 +213,7 @@ private struct FirmwarePanel: View {
                 } else if let file = savedLatest {
                     Button(copyText("Review saved \(file.version)", "检查本机存档 \(file.version)")) { model.chooseSaved(file) }
                         .buttonStyle(PrimaryButtonStyle())
-                } else if model.catalogEntry != nil && !noNewRelease {
+                } else if model.eligibleLatest && !noNewRelease {
                     Button(copyText("Download \(version)", "下载 \(version)")) { model.downloadLatest() }
                         .buttonStyle(PrimaryButtonStyle())
                 } else if model.catalogEntry == nil && !model.loadingCatalog {
@@ -229,7 +221,7 @@ private struct FirmwarePanel: View {
                         .buttonStyle(PrimaryButtonStyle())
                 }
                 Menu(copyText("Other versions", "其他版本")) {
-                    if model.flow.selection != nil || noNewRelease, model.catalogEntry != nil {
+                    if model.flow.selection != nil || noNewRelease, model.eligibleLatest {
                         Button(copyText("Download \(version) from Godox", "从神牛下载 \(version)")) { model.downloadLatest() }
                     }
                     ForEach(Array(model.saved.enumerated()), id: \.offset) { _, file in
@@ -267,6 +259,9 @@ struct InstallReview: View {
                     Divider()
                     LabeledContent(copyText("Firmware to install", "待安装固件"), value: version).font(.headline)
                     LabeledContent(copyText("Source", "来源"), value: selection.source.label)
+                    if let record = model.deviceRecord {
+                        Changes(record: record, entry: model.catalogEntry, target: version)
+                    }
                     DisclosureGroup(copyText("File details", "文件详情")) {
                         Text(selection.firmware.name).font(.callout.monospaced()).textSelection(.enabled)
                     }
@@ -278,9 +273,12 @@ struct InstallReview: View {
                         Text(copyText("Older than the latest release (\(latest)).", "早于最新版本（\(latest)）。"))
                             .foregroundStyle(Theme.accent).bold()
                     }
-                    if let last = model.deviceRecord?.knownVersion, FirmwareVersion(version) <= last {
-                        Text(copyText("Bolt last wrote \(last). Check the version on your flash before continuing.",
-                                      "Bolt 上次写入 \(last)。继续前请检查闪光灯上的版本。")).bold()
+                    if let last = model.deviceRecord?.knownVersion, FirmwareVersion(version) < last {
+                        Text(copyText("Downgrade from \(last). Check Godox’s instructions before continuing.",
+                                      "将从 \(last) 降级。继续前请查看神牛说明。")).foregroundStyle(Theme.bad).bold()
+                    } else if let last = model.deviceRecord?.knownVersion, FirmwareVersion(version) == last {
+                        Text(copyText("You confirmed \(last). Check the version on your flash before continuing.",
+                                      "您已确认 \(last)。继续前请检查闪光灯上的版本。")).bold()
                     }
                     Text(copyText("Install starts writing immediately. Keep USB connected and the Mac awake. An interruption can leave the flash unusable.",
                                   "点击安装将立即写入。请保持 USB 连接和 Mac 唤醒。中断可能导致闪光灯无法使用。"))
@@ -291,8 +289,8 @@ struct InstallReview: View {
                         if model.reports.pending != nil {
                             Text(copyText("Cancel and report the previous result first.", "请取消并先报告上次结果。"))
                         } else {
-                            Toggle(copyText("I accept the risk and will report success or failure to Bolt before another experimental install. Only model, version, result and a random ID are sent.",
-                                            "我接受风险并同意在下一次实验性安装前报告成功或失败。仅发送型号、版本、结果及随机编号。"), isOn: $consent)
+                            Toggle(copyText("I accept the risk and will report success or failure to Bolt before another experimental install. Only model, version, result, failure category and a random ID are sent.",
+                                            "我接受风险并同意在下一次实验性安装前报告成功或失败。仅发送型号、版本、结果、失败类别及随机编号。"), isOn: $consent)
                                 .toggleStyle(.checkbox)
                         }
                     }
@@ -352,12 +350,16 @@ struct TransferPanel: View {
                 default: EmptyView()
                 }
                 if model.showingResult {
+                    if model.stage == .finished, let record = model.deviceRecord {
+                        VersionControl(record: record)
+                    }
                     HStack {
                         if model.tier == .experimental && model.reports.pending != nil {
                             Button(copyText("Report result", "报告结果")) { model.showReport = true }
                                 .buttonStyle(PrimaryButtonStyle())
                         }
-                        Button(copyText("Done", "完成")) { model.dismissResult() }
+                        Button(model.stage == .finished && model.deviceRecord?.confirmedVersion == nil
+                               ? copyText("Check later", "稍后检查") : copyText("Done", "完成")) { model.dismissResult() }
                             .buttonStyle(SecondaryButtonStyle())
                     }
                 }

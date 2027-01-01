@@ -8,6 +8,12 @@ public enum Support: String, Sendable {
         return trials[model] == nil ? .unsupported : .experimental
     }
 
+    public static func eligible(_ model: String, version: String) -> Bool {
+        if model == "iT32" { return DeviceRecord.normalize(version) == version }
+        if model == "iT30ProS" { return version == "V1.07" }
+        return trials[model]?.version == version
+    }
+
     // Exact Godox G3 downloads inspected 2026-12-31. No family or prefix matching.
     public static let trials: [String: (version: String, hash: String)] = [
         "V480C": ("V1.03", "eb699a6e9b91036d2f28fcf7d45581d9f404d4a2025b274384f5ecb55eb47618"),

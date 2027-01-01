@@ -25,7 +25,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var downloading = false
     @Published private(set) var loadingCatalog = false
     @Published private(set) var saved: [FirmwareFile] = []
-    @Published private(set) var history: [ChangelogEntry] = []
+    @Published var editingVersion: DeviceRecord?
     @Published private(set) var inspection: FirmwareFile?
     @Published var showingPlan = false
     private var downloadTask: Task<Void, Never>?
@@ -40,14 +40,21 @@ final class AppModel: ObservableObject {
     @Published var showReport = false
     @Published var reportError = false
 
-    func sendReport(success: Bool) {
+    func sendReport(success: Bool, reason: FailureReason?) {
         guard !sendingReport, !updating, let pending = reports.pending else { return }
         sendingReport = true
         reportError = false
         Task {
             defer { sendingReport = false }
             do {
-                try reports.select(success)
+                try reports.select(success, reason: reason)
+                if pending.outcome == nil, let id = pending.localDeviceID {
+                    if success {
+                        confirm(id, version: pending.version)
+                    } else if reason == .restart {
+                        confirm(id, version: nil, failed: true)
+                    }
+                }
                 try await reports.submit()
                 try reports.clear(id: pending.id)
                 showReport = false
@@ -96,9 +103,19 @@ final class AppModel: ObservableObject {
         return copyText("USB serial \(serial)", "USB 序列号 \(serial)")
     }
 
-    /// Godox devices cannot report their installed firmware, so the only
-    /// baseline is what Bolt itself last wrote. Nil means genuinely unknown —
-    /// never a guess.
+    @discardableResult
+    func confirm(_ id: String, version: String?, failed: Bool = false) -> Bool {
+        guard !updating, let record = DeviceHistory.confirm(id: id, version: version, restartFailed: failed) else { return false }
+        if deviceRecord?.id == id { deviceRecord = record }
+        previousDevices = DeviceHistory.load()
+        return true
+    }
+
+    var eligibleLatest: Bool {
+        guard let entry = catalogEntry else { return false }
+        return Support.eligible(deviceName, version: entry.version)
+    }
+
     var updateAvailable: Bool? {
         guard let entry = catalogEntry else { return nil }
         guard let known = deviceRecord?.knownVersion, known.isParsable else { return nil }
@@ -141,7 +158,6 @@ final class AppModel: ObservableObject {
         downloading = false
         archiveTask?.cancel()
         saved = []
-        history = []
         inspection = nil
         showingPlan = false
         flow.reset()
@@ -275,18 +291,14 @@ final class AppModel: ObservableObject {
         let model = deviceName
         archiveTask?.cancel()
         archiveTask = Task {
-            let (files, notes) = await Task.detached(priority: .utility) {
+            let files = await Task.detached(priority: .utility) {
                 let archive = FirmwareArchive()
-                let files = archive.versions(forDeviceID: model).filter {
+                return archive.versions(forDeviceID: model).filter {
                     (try? $0.validateForWrite(to: model, allowExperimental: true)) != nil
                 }
-                let pdf = archive.changelogPDF(forDeviceID: model)
-                let notes = pdf.map { Changelog.entries(pdf: $0) } ?? []
-                return (files, notes)
             }.value
             guard session == connection, !Task.isCancelled else { return }
             saved = files
-            history = notes
         }
     }
 
@@ -324,7 +336,7 @@ final class AppModel: ObservableObject {
     }
 
     func downloadLatest() {
-        guard !busy, let url = catalogDownloadURL, let entry = catalogEntry else { return }
+        guard !busy, eligibleLatest, let url = catalogDownloadURL, let entry = catalogEntry else { return }
         let session = connection
         flow.reset()
         inspection = nil
@@ -370,7 +382,7 @@ final class AppModel: ObservableObject {
         let trial = tier == .experimental
         if trial {
             do {
-                try reports.begin(model: deviceName, firmware: firmware, consent: experimentalConsent)
+                try reports.begin(model: deviceName, firmware: firmware, consent: experimentalConsent, localDeviceID: deviceRecord?.id)
             } catch {
                 flow.reset()
                 stage = .failed(copyText("Cannot start an experimental install. Submit your pending report or check local storage.",
@@ -378,6 +390,15 @@ final class AppModel: ObservableObject {
                 return
             }
         }
+        // Invalidate the old baseline before USB writes, even if the process exits mid-transfer.
+        guard let record = deviceRecord,
+              let started = DeviceHistory.confirm(id: record.id, version: nil, startingTransfer: true) else {
+            if trial, let pending = reports.pending { try? reports.clear(id: pending.id) }
+            flow.reset()
+            stage = .failed(copyText("Couldn’t save device history. Check local storage.", "无法保存设备记录。请检查存储空间。"))
+            return
+        }
+        deviceRecord = started
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Writing firmware")
         stage = .updating(block: 0, of: 0)
         Task { @MainActor in

@@ -5,7 +5,7 @@ import XCTest
 final class FlashHistoryTests: XCTestCase {
     private func record(_ model: String, _ serial: String, _ version: String?) -> DeviceRecord {
         DeviceRecord(serialNumber: serial, deviceID: model, firstSeen: Date(), lastSeen: Date(),
-                     lastFlashedVersion: version, lastFlashedAt: nil)
+                     lastFlashedVersion: version, lastFlashedAt: nil, confirmedVersion: version)
     }
 
     func testComparisonUsesEachUnitsOwnHistory() throws {

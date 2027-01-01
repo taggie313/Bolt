@@ -62,8 +62,7 @@ public struct FirmwareArchive {
         return pdfs
             .compactMap { u -> (URL, FirmwareVersion)? in
                 guard let (dev, ver) = parse(u),
-                      dev.localizedCaseInsensitiveContains(deviceID)
-                        || deviceID.localizedCaseInsensitiveContains(dev) else { return nil }
+                      dev == deviceID || (deviceID == "iT30ProS" && dev == "iT30ProSiT30SV480S") else { return nil }
                 return (u, ver)
             }
             .max { $0.1 < $1.1 }?.0

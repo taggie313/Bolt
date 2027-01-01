@@ -10,7 +10,7 @@ fi
 swift build -c release --product boltctl --arch arm64 --arch x86_64
 bin=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/Bolt.app/Contents/Info.plist)
-name="Bolt-$version-beta.2-macOS-universal"
+name="Bolt-$version-beta.3-macOS-universal"
 mkdir -p build/dist
 stage=$(mktemp -d build/stage.XXXXXX)
 trap 'rm -rf "$stage"' EXIT

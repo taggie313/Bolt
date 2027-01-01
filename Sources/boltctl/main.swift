@@ -232,7 +232,7 @@ case "sweep":
         // Only speak up when there is something to act on, so a scheduled run
         // stays silent until it matters.
         for u in updates {
-            print("\(u.record.deviceID): \(u.record.lastFlashedVersion ?? "?") -> \(u.latestVersion ?? "?")")
+            print("\(u.record.deviceID): \(u.record.confirmedVersion ?? "?") -> \(u.latestVersion ?? "?")")
         }
         exit(0)
     }
@@ -242,13 +242,13 @@ case "sweep":
         let name = r.record.deviceID.padding(toLength: 20, withPad: " ", startingAt: 0)
         switch r.status {
         case .updateAvailable:
-            print("\(name) UPDATE  \(r.record.lastFlashedVersion ?? "?") -> \(r.latestVersion ?? "?")")
+            print("\(name) UPDATE  \(r.record.confirmedVersion ?? "?") -> \(r.latestVersion ?? "?")")
             if let notes = r.entry?.updateNotes, !notes.isEmpty { print("                     \(notes)") }
             if let url = r.downloadURL { print("                     \(url.absoluteString)") }
         case .upToDate:
             print("\(name) ok      \(r.latestVersion ?? "?")")
         case .unknownBaseline:
-            print("\(name) ?       latest \(r.latestVersion ?? "?") — Bolt has not flashed this unit, so its installed version is unknown")
+            print("\(name) ?       latest \(r.latestVersion ?? "?") — installed version unconfirmed")
         case .notInCatalog:
             print("\(name) —       not listed by Godox")
         }

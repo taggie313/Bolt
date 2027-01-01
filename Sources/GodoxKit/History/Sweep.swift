@@ -2,17 +2,13 @@ import Foundation
 
 /// Compares every device Bolt has seen against Godox's live firmware index.
 ///
-/// This is the practical answer to devices not reporting their own version:
-/// Bolt cannot ask a flash what it is running, but it does know what it last
-/// wrote and which units exist, so it can watch the vendor's catalog on their
-/// behalf and say when something new lands.
 public struct SweepResult: Sendable {
     public enum Status: String, Sendable {
-        /// Catalog is newer than what Bolt last wrote.
+        /// Catalog is newer than the confirmed version.
         case updateAvailable
-        /// Catalog matches what Bolt last wrote.
+        /// Catalog matches the confirmed version.
         case upToDate
-        /// Bolt has seen the device but never flashed it, so there is no
+        /// No version has been confirmed, so there is no
         /// baseline to compare against. Reported, never guessed at.
         case unknownBaseline
         /// Godox does not list this device.

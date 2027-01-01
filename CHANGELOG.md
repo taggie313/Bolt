@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0-beta.3
+
+- Confirm or correct the installed version from Device Info, including for previously connected units. A transfer alone leaves the version unconfirmed.
+- Compare cumulative Godox notes with the confirmed version and selected target. Match instruction PDFs by exact model.
+- Separate catalog availability from eligibility for installation and flag downgrades in review.
+- Include a failure category in experimental reports and maintainer alerts. USB serial numbers remain local.
+
 ## 0.1.0-beta.2
 
 - Show Verified, Experimental and Unsupported status for connected and remembered flashes.

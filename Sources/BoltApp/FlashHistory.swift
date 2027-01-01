@@ -51,8 +51,8 @@ struct FlashHistory: View {
                 }
             }
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-            Text(copyText("Compared with Bolt’s last write on this Mac. Check Device Info on the flash for its installed version.",
-                          "与此 Mac 上 Bolt 上次写入的版本比较。请在闪光灯设备信息中确认实际版本。"))
+            Text(copyText("Comparisons use versions you confirmed. Check Device Info on the flash for its installed version.",
+                          "与您确认的版本比较。请在闪光灯设备信息中确认实际版本。"))
                 .foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -64,7 +64,7 @@ private struct FlashRow: View {
 
     private var status: String {
         switch flash.result?.status {
-        case .updateAvailable: return copyText("Update available", "有可用更新")
+        case .updateAvailable: return copyText("Newer at Godox", "神牛有新版本")
         case .upToDate: return copyText("No newer release", "暂无更新版本")
         case .notInCatalog: return copyText("Not listed", "目录未收录")
         case .unknownBaseline: return copyText("Version unknown", "版本未知")
@@ -95,12 +95,11 @@ private struct FlashRow: View {
                         .foregroundColor(newer ? Theme.accent : Theme.ink)
                 }
             }
-            if let entry = flash.result?.entry, !entry.updateNotes.isEmpty {
-                DisclosureGroup(copyText("What’s new in \(entry.version)", "\(entry.version) 更新内容")) {
-                    Text(entry.updateNotes).foregroundStyle(Theme.inkMuted)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
-                }
+            VersionControl(record: record)
+            if let entry = flash.result?.entry {
+                Eligibility(name: record.deviceID, version: entry.version)
             }
+            Changes(record: record, entry: flash.result?.entry, target: flash.result?.entry?.version)
         }
     }
 }

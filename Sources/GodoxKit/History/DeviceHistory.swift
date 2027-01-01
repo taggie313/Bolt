@@ -1,12 +1,6 @@
 import Foundation
 
 /// What Bolt knows about one physical unit.
-///
-/// Godox devices do not report their installed firmware version (see
-/// PROTOCOL.md), so the only baseline available is what Bolt itself last
-/// wrote. A device flashed with Godox's own tool, or never flashed here, has
-/// an unknown installed version — which the sweep reports honestly rather than
-/// guessing.
 public struct DeviceRecord: Codable, Sendable, Identifiable {
     public var serialNumber: String
     public var deviceID: String
@@ -17,9 +11,18 @@ public struct DeviceRecord: Codable, Sendable, Identifiable {
 
     public var id: String { "\(deviceID)#\(serialNumber)" }
 
-    /// The version Bolt last wrote, if any.
+    public var confirmedVersion: String?
+    public var restartFailed: Bool?
+    public var transferUnfinished: Bool?
+
+    public static func normalize(_ input: String) -> String? {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard value.range(of: #"^V?[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}$"#, options: .regularExpression) != nil else { return nil }
+        return value.hasPrefix("V") ? value : "V" + value
+    }
+
     public var knownVersion: FirmwareVersion? {
-        lastFlashedVersion.map(FirmwareVersion.init)
+        confirmedVersion.map(FirmwareVersion.init)
     }
 }
 
@@ -47,14 +50,30 @@ public enum DeviceHistory {
         return (try? decoder.decode([DeviceRecord].self, from: data)) ?? []
     }
 
-    private static func saveUnlocked(_ records: [DeviceRecord]) {
+    @discardableResult private static func saveUnlocked(_ records: [DeviceRecord]) -> Bool {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(records.sorted { $0.id < $1.id }) else { return }
+        guard let data = try? encoder.encode(records.sorted { $0.id < $1.id }) else { return false }
         try? FileManager.default.createDirectory(
             at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: storeURL, options: .atomic)
+        do {
+            try data.write(to: storeURL, options: .atomic)
+            return true
+        } catch { return false }
+    }
+
+    @discardableResult
+    public static func confirm(id: String, version: String?, restartFailed: Bool = false, startingTransfer: Bool = false) -> DeviceRecord? {
+        lock.lock(); defer { lock.unlock() }
+        var records = loadUnlocked()
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return nil }
+        let normalized = version.flatMap(DeviceRecord.normalize)
+        guard version == nil || (normalized != nil && !restartFailed) else { return nil }
+        records[index].confirmedVersion = normalized
+        records[index].restartFailed = restartFailed
+        records[index].transferUnfinished = startingTransfer
+        return saveUnlocked(records) ? records[index] : nil
     }
 
     /// Key on serial *and* model — a serial is only unique within a product.
@@ -89,6 +108,9 @@ public enum DeviceHistory {
         var records = loadUnlocked()
         if let i = records.firstIndex(where: { matches($0, identity) }) {
             records[i].lastSeen = date
+            records[i].confirmedVersion = nil
+            records[i].restartFailed = nil
+            records[i].transferUnfinished = nil
             records[i].lastFlashedVersion = firmware.version
             records[i].lastFlashedAt = date
             saveUnlocked(records)
